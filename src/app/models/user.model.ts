@@ -24,8 +24,7 @@ export function hasRoleAccess(role: AppRole | undefined, allowedRoles: AppRole[]
 export interface AppUser {
     name: string;
     email: string;
-    // Rol con el que se arman las vistas. Para un SUPERADMIN puede ser otro rol
-    // elegido en "Ver como…"; para el resto siempre es su rol asignado.
+    // Rol con el que se arman las vistas (igual al rol asignado).
     role: AppRole;
     // Rol real del usuario según ms-login (claims del token + ms-user).
     assignedRole: AppRole;

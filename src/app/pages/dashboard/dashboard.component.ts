@@ -7,8 +7,12 @@ import {
     Subject,
     catchError,
     distinctUntilChanged,
+    exhaustMap,
+    fromEvent,
+    map,
     merge,
     of,
+    startWith,
     switchMap,
     tap,
     timer,
@@ -24,7 +28,9 @@ import { APP_ROLE_LABEL, AppRole, hasRoleAccess } from '@models/user.model';
 import { AuthService } from '@contexts/auth/auth.service';
 import { DashboardService } from '../../services/dashboard.service';
 
-const POLLING_INTERVAL_MS = 10_000;
+// 30 s: los KPIs son de las últimas 24 h, no cambian segundo a segundo, y cada
+// consulta pasa por BFF → ms-report → Oracle en OCI.
+const POLLING_INTERVAL_MS = 30_000;
 const KPI_RANGE = 'last24h';
 
 @Component({
@@ -72,14 +78,25 @@ export class DashboardComponent implements OnInit {
                         return EMPTY;
                     }
 
-                    // Ejecuta inmediatamente y reinicia el ciclo de 10s cada vez que el usuario refresca manualmente.
+                    // Solo consulta con la pestaña visible; al volver a ella refresca de inmediato.
+                    const pestanaVisible$ = fromEvent(document, 'visibilitychange').pipe(
+                        startWith(null),
+                        map(() => document.visibilityState === 'visible'),
+                        distinctUntilChanged(),
+                    );
+
+                    // Ejecuta inmediatamente y reinicia el ciclo cada vez que el usuario refresca manualmente.
                     return merge(of(void 0), this.refrescar$).pipe(
-                        switchMap(() => timer(0, POLLING_INTERVAL_MS)),
-                        tap(() => {
-                            this.cargando = true;
-                        }),
                         switchMap(() =>
-                            this.dashboardService.getKpis(KPI_RANGE).pipe(
+                            pestanaVisible$.pipe(
+                                switchMap((visible) => (visible ? timer(0, POLLING_INTERVAL_MS) : EMPTY)),
+                            ),
+                        ),
+                        // exhaustMap (no switchMap): si el servidor tarda más que el intervalo, no
+                        // cancela la consulta en curso para lanzar otra; espera a que termine.
+                        exhaustMap(() => {
+                            this.cargando = true;
+                            return this.dashboardService.getKpis(KPI_RANGE).pipe(
                                 tap((data) => {
                                     this.kpis = data;
                                     this.mensajeError = '';
@@ -91,8 +108,8 @@ export class DashboardComponent implements OnInit {
                                     this.cargando = false;
                                     return of(null);
                                 }),
-                            ),
-                        ),
+                            );
+                        }),
                     );
                 }),
                 takeUntilDestroyed(this.destroyRef),

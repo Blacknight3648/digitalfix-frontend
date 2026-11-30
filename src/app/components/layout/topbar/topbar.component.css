@@ -56,41 +56,6 @@
   min-width: 0;
 }
 
-/* Selector "Ver como…" del Superadmin */
-.role-switch {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.role-switch > .material-icons {
-  position: absolute;
-  left: 10px;
-  font-size: 18px;
-  color: var(--primario);
-  pointer-events: none;
-}
-
-.role-select {
-  appearance: none;
-  -webkit-appearance: none;
-  height: 36px;
-  padding: 0 32px 0 34px;
-  border: 1px solid var(--primario-borde);
-  border-radius: var(--radio-pill);
-  background: var(--primario-suave) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%232563eb'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right 8px center;
-  color: var(--primario-activo);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semi);
-  cursor: pointer;
-  outline: none;
-  transition: box-shadow var(--dur) var(--curva);
-}
-
-.role-select:focus-visible {
-  box-shadow: var(--anillo-foco);
-}
-
 .icon-btn {
   display: grid;
   place-items: center;
@@ -234,16 +199,5 @@
 
   .topbar-actions {
     display: contents;
-  }
-
-  .role-switch {
-    order: 10;
-    flex: 1 1 100%;
-  }
-
-  .role-select {
-    width: 100%;
-    height: 40px;
-    font-size: var(--fs-md);
   }
 }

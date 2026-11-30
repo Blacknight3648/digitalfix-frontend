@@ -10,12 +10,8 @@ import {
 } from '@azure/msal-angular';
 
 import { appConfig } from './app/app.config';
-import {
-  msalInstanceFactory,
-  msalInterceptorConfigFactory,
-} from '@contexts/auth/msal.config';
+import { msalInstanceFactory, msalInterceptorConfigFactory } from '@contexts/auth/msal.config';
 import { AUTH_REDIRECT_ERROR, prepareAuth } from '@contexts/auth/auth-startup';
-import { AuthService } from '@contexts/auth/auth.service';
 import { SessionExpiredInterceptor } from '@contexts/auth/session-expired.interceptor';
 import { App } from './app/app';
 
@@ -29,35 +25,57 @@ import { App } from './app/app';
  * Angular (prepareAuth), así Angular siempre parte con la sesión ya resuelta:
  * con una cuenta activa o limpia, nunca con un login a medias.
  */
-const msalInstance = msalInstanceFactory();
+/**
+ * MSAL v5: cuando acquireTokenSilent no puede usar el refresh token, carga el
+ * redirectUri (esta misma app) en un iframe oculto (o en un popup). Esa página
+ * NO debe arrancar Angular: tiene que devolverle la respuesta (#code=...) a la
+ * ventana principal con broadcastResponseToMainFrame(). Si arranca la app, la
+ * ventana principal nunca recibe el código, acquireTokenSilent expira y el
+ * interceptor cae a un login interactivo (redirect).
+ */
+const isAuthChildWindow =
+  typeof window !== 'undefined' &&
+  (window.parent !== window || !!window.opener) &&
+  /(^|[#?&])(code|error)=/.test(`${window.location.hash}${window.location.search}`);
 
-prepareAuth(msalInstance)
-  .then(({ redirectError, didLogin }) =>
-    bootstrapApplication(
-      App,
-      mergeApplicationConfig(appConfig, {
-        providers: [
-          // La misma instancia de MSAL que ya procesó el regreso desde Microsoft
-          { provide: MSAL_INSTANCE, useValue: msalInstance },
-          { provide: AUTH_REDIRECT_ERROR, useValue: redirectError },
+if (isAuthChildWindow) {
+  import('@azure/msal-browser/redirect-bridge')
+    .then(({ broadcastResponseToMainFrame }) => broadcastResponseToMainFrame())
+    .catch((err) =>
+      console.error('[MSAL] Error al devolver la respuesta a la ventana principal:', err),
+    );
+} else {
+  startApp();
+}
 
-          // Registra el mapa de rutas para que el interceptor sepa a qué API adjuntar el token
-          { provide: MSAL_INTERCEPTOR_CONFIG, useFactory: msalInterceptorConfigFactory },
+function startApp(): void {
+  const msalInstance = msalInstanceFactory();
 
-          // Activa los interceptores HTTP: MSAL adjunta/renueva el Bearer token y
-          // SessionExpiredInterceptor reinicia sesión ante un 401 del backend.
-          { provide: HTTP_INTERCEPTORS, useClass: MsalInterceptor, multi: true },
-          { provide: HTTP_INTERCEPTORS, useClass: SessionExpiredInterceptor, multi: true },
+  prepareAuth(msalInstance)
+    .then(({ redirectError }) =>
+      bootstrapApplication(
+        App,
+        mergeApplicationConfig(appConfig, {
+          providers: [
+            // La misma instancia de MSAL que ya procesó el regreso desde Microsoft
+            { provide: MSAL_INSTANCE, useValue: msalInstance },
+            { provide: AUTH_REDIRECT_ERROR, useValue: redirectError },
 
-          MsalService,
-          MsalBroadcastService,
-        ],
+            // Registra el mapa de rutas para que el interceptor sepa a qué API adjuntar el token
+            { provide: MSAL_INTERCEPTOR_CONFIG, useFactory: msalInterceptorConfigFactory },
+
+            // Activa los interceptores HTTP: MSAL adjunta/renueva el Bearer token y
+            // SessionExpiredInterceptor reinicia sesión ante un 401 del backend.
+            { provide: HTTP_INTERCEPTORS, useClass: MsalInterceptor, multi: true },
+            { provide: HTTP_INTERCEPTORS, useClass: SessionExpiredInterceptor, multi: true },
+
+            MsalService,
+            MsalBroadcastService,
+          ],
+        }),
+      ).then((appRef) => {
+        return appRef;
       }),
-    ).then((appRef) => {
-      if (didLogin) {
-        appRef.injector.get(AuthService).markFreshTokenNeeded();
-      }
-      return appRef;
-    }),
-  )
-  .catch((err) => console.error('Error al iniciar la aplicación:', err));
+    )
+    .catch((err) => console.error('Error al iniciar la aplicación:', err));
+}

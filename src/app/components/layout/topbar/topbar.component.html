@@ -19,17 +19,6 @@
   </div>
 
   <div class="topbar-actions">
-    @if (canSwitchRole) {
-      <label class="role-switch" title="Ver la app con las vistas de otro rol (solo Superadmin)">
-        <span class="material-icons" aria-hidden="true">visibility</span>
-        <select class="role-select" [ngModel]="currentRole" (ngModelChange)="onRoleChange($event)" aria-label="Ver la app como otro rol">
-          @for (role of roles; track role) {
-            <option [value]="role">Ver como {{ roleLabel[role] }}</option>
-          }
-        </select>
-      </label>
-    }
-
     @if (currentUser) {
       <div class="user-chip" [title]="currentUser.name + ' · ' + currentUser.email">
         <span class="avatar" aria-hidden="true">{{ initials }}</span>

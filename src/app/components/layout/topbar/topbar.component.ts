@@ -1,17 +1,16 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '@contexts/auth/auth.service';
-import { APP_ROLES, AppRole, APP_ROLE_LABEL } from '@models/user.model';
+import { APP_ROLE_LABEL } from '@models/user.model';
 import { EstadoMenuService } from '../estado-menu.service';
 
 @Component({
     standalone: true,
     selector: 'app-topbar',
-    imports: [CommonModule, FormsModule],
+    imports: [CommonModule],
     templateUrl: './topbar.component.html',
     styleUrl: './topbar.component.css',
 })
@@ -20,7 +19,6 @@ export class TopbarComponent {
     private readonly authService = inject(AuthService);
     readonly menu = inject(EstadoMenuService);
 
-    readonly roles: AppRole[] = APP_ROLES;
     readonly roleLabel = APP_ROLE_LABEL;
 
     // Título de la página activa, tomado de "data.title" de la ruta hija.
@@ -53,20 +51,6 @@ export class TopbarComponent {
         const first = words[0]?.[0] ?? '';
         const last = words.length > 1 ? words[words.length - 1][0] : '';
         return (first + last).toUpperCase();
-    }
-
-    get currentRole(): AppRole {
-        return this.authService.currentUser()?.role ?? 'CLIENTE';
-    }
-
-    // "Ver como…" solo aparece para un SUPERADMIN: puede revisar todas las vistas
-    // de la app con cualquier rol. Vive aquí porque afecta a toda la app.
-    get canSwitchRole(): boolean {
-        return this.authService.currentUser()?.assignedRole === 'SUPERADMIN';
-    }
-
-    onRoleChange(role: AppRole): void {
-        this.authService.setRoleOverride(role);
     }
 
     onLogout(): void {

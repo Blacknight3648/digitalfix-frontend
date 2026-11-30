@@ -146,13 +146,6 @@ export class AuthService {
     }
   }
 
-  setRoleOverride(role: AppRole): void {
-    const user = this.currentUser();
-    if (user?.assignedRole === 'SUPERADMIN') {
-      this.currentUser.set({ ...user, role });
-    }
-  }
-
   private limpiarAlmacenamiento(): void {
     if (typeof window === 'undefined') {
       return;
@@ -180,7 +173,6 @@ export class AuthService {
 
   async login(loginHint?: string): Promise<void> {
     await this.clearLocalSession();
-    this.markFreshTokenNeeded();
     await this.msalService?.instance.loginRedirect({
       scopes: LOGIN_SCOPES,
       loginHint,
