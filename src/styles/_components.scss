@@ -70,6 +70,19 @@
   min-width: 0;
 }
 .panel + .panel { margin-top: var(--esp-5); }
+
+/* Escritorio: la página llena el alto de la ventana y el último panel con tabla
+   se estira hasta el borde inferior, sin dejar un hueco vacío bajo la tabla.
+   El host de la página enrutada (hermano de <router-outlet>) no pertenece a la
+   plantilla del layout, por eso esta regla es global. */
+@media (min-width: 881px) {
+  .content-body > :not(router-outlet) {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .content-body > * > .panel:last-child:has(table) { flex: 1 0 auto; }
+}
 .panel-head {
   display: flex;
   align-items: center;

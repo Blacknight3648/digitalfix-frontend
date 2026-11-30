@@ -26,8 +26,6 @@ app-sidebar {
 .content-body {
   flex: 1;
   width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
   padding: var(--esp-6) var(--gutter) var(--esp-10);
   min-width: 0;
   animation: entrar-pagina var(--dur-lenta) var(--curva);
@@ -44,6 +42,12 @@ app-sidebar {
 
 /* Escritorio: el menú queda fijo a la altura de la ventana mientras se desplaza el contenido */
 @media (min-width: 881px) {
+  /* La página ocupa todo el alto disponible (ver .content-body en _components.scss) */
+  .content-body {
+    display: flex;
+    flex-direction: column;
+  }
+
   app-sidebar {
     position: sticky;
     top: 0;
