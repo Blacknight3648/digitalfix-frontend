@@ -1,10 +1,11 @@
-import { Component, HostListener, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
+import { Observable, Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import { AuthService } from '@contexts/auth/auth.service';
 import { AppRole, APP_ROLE_LABEL, hasRoleAccess } from '@models/user.model';
-import { OrdenTrabajo, ClienteResumen, CrearOrdenTrabajoPeticion, CuadrillaDisponible, RepuestoOrdenTrabajo } from '@remote/dto/orden-trabajo.dto';
+import { OrdenTrabajo, FiltroOrdenesTrabajo, ClienteResumen, CrearOrdenTrabajoPeticion, CuadrillaDisponible, RepuestoOrdenTrabajo } from '@remote/dto/orden-trabajo.dto';
 import { EstadoOrden, ETIQUETA_ESTADO_ORDEN, CLASE_CSS_ESTADO_ORDEN, FLUJO_ESTADOS_ORDEN, ETIQUETA_ACCION_SIGUIENTE_ORDEN } from '@models/orden-trabajo.model';
 import { PuertoOrdenesTrabajo } from '@remote/service/ordenes-trabajo/servicio-ordenes-trabajo.port';
 import { ServicioCatalogo } from '@remote/dto/catalogo-servicio.dto';
@@ -14,14 +15,14 @@ import { Repuesto } from '@remote/dto/repuesto.dto';
 import { Proveedor } from '@remote/dto/directorio.dto';
 import { ServicioRepuestos } from '@remote/service/catalogo/servicio-repuestos.service';
 import { ServicioProveedores } from '@remote/service/directorio/servicio-proveedores.service';
-import { PAGINACION } from '@components/ui/paginador';
+import { PaginadorComponent } from '@components/ui/paginador';
 import { NotificacionesService } from '@components/ui/notificaciones/notificaciones.service';
 import { ConfirmacionService } from '@components/ui/confirmacion/confirmacion.service';
 
 @Component({
     standalone: true,
     selector: 'app-home',
-    imports: [CommonModule, FormsModule, ...PAGINACION],
+    imports: [CommonModule, FormsModule, PaginadorComponent],
     templateUrl: './home.component.html',
     styleUrl: './home.component.css',
 })
@@ -33,6 +34,13 @@ export class HomeComponent implements OnInit {
     private readonly servicioProveedores = inject(ServicioProveedores);
     private readonly notificaciones = inject(NotificacionesService);
     private readonly confirmacion = inject(ConfirmacionService);
+    private readonly destroyRef = inject(DestroyRef);
+
+    // Cada pedido de recarga de la tabla. debounceTime(0) junta los cambios que llegan juntos (p. ej.
+    // el paginador cambia tamaño y página a la vez) y switchMap descarta respuestas ya obsoletas.
+    private readonly recargaTabla$ = new Subject<void>();
+    // La búsqueda por texto espera a que se deje de escribir para no consultar en cada tecla.
+    private readonly busqueda$ = new Subject<void>();
 
     readonly estadosDisponibles: EstadoOrden[] = [
         'CREADA',
@@ -50,7 +58,10 @@ export class HomeComponent implements OnInit {
 
     // Estado de la vista. mensajeError es solo el fallo de carga de la lista; el resultado
     // de las acciones se avisa con notificaciones flotantes.
+    // `ordenes` es solo la página visible; búsqueda, filtros y paginación se resuelven en el backend.
     ordenes: OrdenTrabajo[] = [];
+    totalFiltradas = 0;
+    conteoPorEstado: Partial<Record<EstadoOrden, number>> = {};
     cargando = false;
     procesandoAccion = false;
     mensajeError = '';
@@ -98,6 +109,40 @@ export class HomeComponent implements OnInit {
     }
 
     ngOnInit(): void {
+        this.busqueda$
+            .pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef))
+            .subscribe(() => this.irAPagina(1));
+        this.recargaTabla$
+            .pipe(
+                debounceTime(0),
+                switchMap(() => {
+                    this.cargando = true;
+                    this.mensajeError = '';
+                    return this.servicioOrdenes.listar(this.filtroActual()).pipe(
+                        catchError((err) => {
+                            this.mensajeError = 'No se pudo conectar con el microservicio de órdenes de trabajo.';
+                            console.error(err);
+                            return of(null);
+                        }),
+                    );
+                }),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe((pagina) => {
+                this.cargando = false;
+                if (!pagina) {
+                    return;
+                }
+                // La página pedida quedó fuera de rango (p. ej. la última orden de la última página
+                // cambió de estado y ya no cumple el filtro): se muestra la última que existe.
+                if (!pagina.contenido.length && pagina.totalPaginas > 0 && this.pagina > pagina.totalPaginas) {
+                    this.irAPagina(pagina.totalPaginas);
+                    return;
+                }
+                this.ordenes = pagina.contenido;
+                this.totalFiltradas = pagina.totalElementos;
+            });
+
         this.cargarOrdenes();
         this.cargarClientes();
         this.cargarCatalogo();
@@ -111,38 +156,9 @@ export class HomeComponent implements OnInit {
         return this.usuarioActual?.role ?? 'CLIENTE';
     }
 
-    /**
-     * Filtra la lista de órdenes reactivamente por búsqueda, estado y rango de fechas.
-     */
-    get ordenesFiltradas(): OrdenTrabajo[] {
-        const termino = this.terminoBusqueda.trim().toLowerCase();
-        const desde = this.fechaDesde ? new Date(this.fechaDesde) : null;
-        const hasta = this.fechaHasta ? new Date(`${this.fechaHasta}T23:59:59`) : null;
-
-        return this.ordenes.filter((orden) => {
-            const coincideId = orden.idOrdenTrabajo.toString().includes(termino);
-            const coincideCliente = orden.cliente?.nombreCompleto?.toLowerCase().includes(termino) ?? false;
-            const coincideServicio = orden.servicios?.some((s) =>
-                this.nombreServicio(s.idServicio, s.descripcionManoObra).toLowerCase().includes(termino)) ?? false;
-            const coincideTermino = !termino || coincideId || coincideCliente || coincideServicio;
-
-            const coincideEstado = !this.filtroEstado || orden.estado === this.filtroEstado;
-
-            const fecha = new Date(orden.fechaIngreso);
-            const coincideDesde = !desde || fecha >= desde;
-            const coincideHasta = !hasta || fecha <= hasta;
-
-            return coincideTermino && coincideEstado && coincideDesde && coincideHasta;
-        });
-    }
-
-    /** Cantidad de órdenes por estado, para los chips de filtro rápido. */
-    get conteoPorEstado(): Record<EstadoOrden, number> {
-        const conteo = Object.fromEntries(this.estadosDisponibles.map((e) => [e, 0])) as Record<EstadoOrden, number>;
-        for (const orden of this.ordenes) {
-            conteo[orden.estado] = (conteo[orden.estado] ?? 0) + 1;
-        }
-        return conteo;
+    /** Total de órdenes en el sistema, sin filtros (suma de los chips de estado). */
+    get totalEnSistema(): number {
+        return this.estadosDisponibles.reduce((total, estado) => total + (this.conteoPorEstado[estado] ?? 0), 0);
     }
 
     get hayFiltros(): boolean {
@@ -151,7 +167,7 @@ export class HomeComponent implements OnInit {
 
     filtrarEstado(estado: EstadoOrden | ''): void {
         this.filtroEstado = estado;
-        this.pagina = 1;
+        this.irAPagina(1);
     }
 
     limpiarFiltros(): void {
@@ -159,7 +175,37 @@ export class HomeComponent implements OnInit {
         this.filtroEstado = '';
         this.fechaDesde = '';
         this.fechaHasta = '';
-        this.pagina = 1;
+        this.irAPagina(1);
+    }
+
+    limpiarBusqueda(): void {
+        this.terminoBusqueda = '';
+        this.irAPagina(1);
+    }
+
+    buscarAlTerminarDeEscribir(): void {
+        this.busqueda$.next();
+    }
+
+    irAPagina(pagina: number): void {
+        this.pagina = pagina;
+        this.recargaTabla$.next();
+    }
+
+    cambiarTamano(tamano: number): void {
+        this.tamano = tamano;
+        this.irAPagina(1);
+    }
+
+    private filtroActual(): FiltroOrdenesTrabajo {
+        return {
+            estado: this.filtroEstado || undefined,
+            texto: this.terminoBusqueda,
+            desde: this.fechaDesde || undefined,
+            hasta: this.fechaHasta || undefined,
+            pagina: this.pagina,
+            tamano: this.tamano,
+        };
     }
 
     /** Posición del estado en el flujo (para la barra de avance del detalle). */
@@ -181,21 +227,17 @@ export class HomeComponent implements OnInit {
     }
 
     /**
-     * Carga las órdenes desde el microservicio digitalfix-ms-workorders.
+     * Recarga la página visible y los contadores por estado desde digitalfix-ms-workorders.
      */
     cargarOrdenes(): void {
-        this.cargando = true;
-        this.mensajeError = '';
-        this.servicioOrdenes.listar().subscribe({
-            next: (datos) => {
-                this.ordenes = datos;
-                this.cargando = false;
-            },
-            error: (err) => {
-                this.mensajeError = 'No se pudo conectar con el microservicio de órdenes de trabajo.';
-                this.cargando = false;
-                console.error(err);
-            },
+        this.recargaTabla$.next();
+        this.cargarConteo();
+    }
+
+    private cargarConteo(): void {
+        this.servicioOrdenes.contarPorEstado().subscribe({
+            next: (conteo) => (this.conteoPorEstado = conteo),
+            error: (err) => console.warn('Error al contar las órdenes por estado:', err),
         });
     }
 
@@ -334,6 +376,8 @@ export class HomeComponent implements OnInit {
             fechaActualizacionEstado: actualizada.fechaActualizacionEstado,
         });
         this.ordenes = this.ordenes.map((o) => (o.idOrdenTrabajo === id ? combinar(o) : o));
+        // La orden pudo dejar de cumplir el filtro de estado y los contadores cambiaron.
+        this.cargarOrdenes();
         if (this.ordenSeleccionada?.idOrdenTrabajo === id) {
             this.ordenSeleccionada = combinar(this.ordenSeleccionada);
             this.servicioOrdenes.buscarPorId(id).subscribe({
@@ -386,10 +430,10 @@ export class HomeComponent implements OnInit {
 
         this.servicioOrdenes.crear(peticion).subscribe({
             next: (creada) => {
-                // Nueva lista (no unshift) para que la tabla y los contadores se recalculen.
-                this.ordenes = [creada, ...this.ordenes];
+                // Las más recientes van primero: la nueva queda al inicio de la página 1.
                 this.filtroEstado = '';
                 this.pagina = 1;
+                this.cargarOrdenes();
                 this.notificaciones.exito(`Orden #${creada.idOrdenTrabajo} creada.`);
                 this.guardandoOrden = false;
                 this.cerrarModalCreacion();
@@ -542,6 +586,8 @@ export class HomeComponent implements OnInit {
                 this.operandoDetalle = false;
                 this.ordenSeleccionada = actualizada;
                 this.ordenes = this.ordenes.map((o) => o.idOrdenTrabajo === actualizada.idOrdenTrabajo ? actualizada : o);
+                // Asignar la cuadrilla cambia el estado: los contadores y el filtro deben reflejarlo.
+                this.cargarOrdenes();
                 this.notificaciones.exito(mensajeExito(actualizada));
                 alTerminar?.();
                 this.cargarDatosOperacion(actualizada);

@@ -1,5 +1,6 @@
 import { Observable } from 'rxjs';
-import { OrdenTrabajo, CrearOrdenTrabajoPeticion, ActualizarObservacionesPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
+import { Pagina } from '../../dto/pagina.dto';
+import { OrdenTrabajo, FiltroOrdenesTrabajo, CrearOrdenTrabajoPeticion, ActualizarObservacionesPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
 import { EstadoOrden } from '@models/orden-trabajo.model';
 
 /**
@@ -12,9 +13,14 @@ import { EstadoOrden } from '@models/orden-trabajo.model';
  */
 export abstract class PuertoOrdenesTrabajo {
     /**
-     * Consulta las órdenes de trabajo disponibles, con filtros opcionales.
+     * Consulta una página de órdenes de trabajo (las más recientes primero), con filtros opcionales.
      */
-    abstract listar(estado?: EstadoOrden, idCliente?: number): Observable<OrdenTrabajo[]>;
+    abstract listar(filtro: FiltroOrdenesTrabajo): Observable<Pagina<OrdenTrabajo>>;
+
+    /**
+     * Cantidad de órdenes en cada estado, para los filtros rápidos.
+     */
+    abstract contarPorEstado(): Observable<Record<EstadoOrden, number>>;
 
     /**
      * Obtiene el detalle completo de una orden de trabajo por su identificador.

@@ -2,7 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { API_URL } from '../api';
-import { OrdenTrabajo, CrearOrdenTrabajoPeticion, ActualizarObservacionesPeticion, CambioEstadoPeticion, AsignarCuadrillaPeticion, AsignarTecnicoPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
+import { Pagina } from '../../dto/pagina.dto';
+import { OrdenTrabajo, FiltroOrdenesTrabajo, CrearOrdenTrabajoPeticion, ActualizarObservacionesPeticion, CambioEstadoPeticion, AsignarCuadrillaPeticion, AsignarTecnicoPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
 import { EstadoOrden } from '@models/orden-trabajo.model';
 import { PuertoOrdenesTrabajo } from './servicio-ordenes-trabajo.port';
 import { ORDENES_DEMO_RESPALDO } from '@data/ordenes-demo.data';
@@ -22,34 +23,53 @@ export class ServicioOrdenesTrabajo implements PuertoOrdenesTrabajo {
     private readonly rutaCuadrillas = `${this.baseUrl}/api/cuadrillas`;
 
     /**
-     * Consulta el listado de órdenes de trabajo en el microservicio.
+     * Consulta una página de órdenes de trabajo en el microservicio. La API numera las páginas
+     * desde 0 y la pantalla desde 1: la conversión se hace solo aquí.
      */
-    listar(estado?: EstadoOrden, idCliente?: number): Observable<OrdenTrabajo[]> {
-        let params = new HttpParams();
-        if (estado) {
-            params = params.set('estado', estado);
+    listar(filtro: FiltroOrdenesTrabajo): Observable<Pagina<OrdenTrabajo>> {
+        let params = new HttpParams()
+            .set('pagina', filtro.pagina - 1)
+            .set('tamano', filtro.tamano);
+        const texto = filtro.texto?.trim();
+        if (filtro.estado) {
+            params = params.set('estado', filtro.estado);
         }
-        if (idCliente) {
-            params = params.set('idCliente', idCliente.toString());
+        if (filtro.idCliente) {
+            params = params.set('idCliente', filtro.idCliente);
+        }
+        if (texto) {
+            params = params.set('texto', texto);
+        }
+        if (filtro.desde) {
+            params = params.set('desde', filtro.desde);
+        }
+        if (filtro.hasta) {
+            params = params.set('hasta', filtro.hasta);
         }
 
-        return this.http.get<OrdenTrabajo[]>(this.rutaOrdenes, { params }).pipe(
-            map((ordenes) => this.normalizarOrdenes(ordenes)),
+        return this.http.get<Pagina<unknown>>(this.rutaOrdenes, { params }).pipe(
+            map((pagina) => ({
+                ...pagina,
+                pagina: pagina.pagina + 1,
+                contenido: this.normalizarOrdenes(pagina.contenido),
+            })),
             catchError((err) => {
                 console.warn(
                     `[ServicioOrdenesTrabajo] Microservicio en ${this.baseUrl} no responde o dio error (${err.status}). Utilizando datos sincronizados de respaldo.`,
                     err
                 );
-                // Si el BFF o ms-workorders no responden, retornamos la copia local filtrada
-                let filtradas = ORDENES_DEMO_RESPALDO.map((o) => ({ ...o }));
-                if (estado) {
-                    filtradas = filtradas.filter((o) => o.estado === estado);
-                }
-                if (idCliente) {
-                    filtradas = filtradas.filter((o) => o.cliente.idCliente === idCliente);
-                }
-                return of(filtradas);
+                // Si el BFF o ms-workorders no responden, se pagina la copia local con los mismos filtros.
+                return of(paginaDeRespaldo(filtro));
             })
+        );
+    }
+
+    /**
+     * Cantidad de órdenes por estado (GET /api/ordenes-trabajo/conteo-por-estado).
+     */
+    contarPorEstado(): Observable<Record<EstadoOrden, number>> {
+        return this.http.get<Record<EstadoOrden, number>>(`${this.rutaOrdenes}/conteo-por-estado`).pipe(
+            catchError(() => of(contarEstados(ORDENES_DEMO_RESPALDO)))
         );
     }
 
@@ -224,4 +244,39 @@ export class ServicioOrdenesTrabajo implements PuertoOrdenesTrabajo {
             ],
         };
     }
+}
+
+// Respaldo sin conexión: aplica a los datos de demostración los mismos filtros que el backend.
+function paginaDeRespaldo(filtro: FiltroOrdenesTrabajo): Pagina<OrdenTrabajo> {
+    const texto = filtro.texto?.trim().toLowerCase() ?? '';
+    const desde = filtro.desde ? new Date(filtro.desde) : null;
+    const hasta = filtro.hasta ? new Date(`${filtro.hasta}T23:59:59`) : null;
+    const filtradas = ORDENES_DEMO_RESPALDO.filter((o) => {
+        const fecha = new Date(o.fechaIngreso);
+        const coincideTexto = !texto
+            || o.idOrdenTrabajo.toString().includes(texto)
+            || o.cliente.nombreCompleto.toLowerCase().includes(texto)
+            || o.servicios.some((s) => (s.descripcionManoObra ?? '').toLowerCase().includes(texto));
+        return coincideTexto
+            && (!filtro.estado || o.estado === filtro.estado)
+            && (!filtro.idCliente || o.cliente.idCliente === filtro.idCliente)
+            && (!desde || fecha >= desde)
+            && (!hasta || fecha <= hasta);
+    });
+    const inicio = (filtro.pagina - 1) * filtro.tamano;
+    return {
+        contenido: filtradas.slice(inicio, inicio + filtro.tamano).map((o) => ({ ...o })),
+        pagina: filtro.pagina,
+        tamano: filtro.tamano,
+        totalElementos: filtradas.length,
+        totalPaginas: Math.ceil(filtradas.length / filtro.tamano),
+    };
+}
+
+function contarEstados(ordenes: readonly OrdenTrabajo[]): Record<EstadoOrden, number> {
+    const conteo = {} as Record<EstadoOrden, number>;
+    for (const orden of ordenes) {
+        conteo[orden.estado] = (conteo[orden.estado] ?? 0) + 1;
+    }
+    return conteo;
 }

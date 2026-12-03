@@ -1,7 +1,13 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpBackend, HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { MsalService } from '@azure/msal-angular';
+import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@contexts/auth/auth.service';
+import { environment } from '@config/environment';
+import { ocultarPantallaCarga } from '@config/pantalla-carga';
 
 type PortalTab = 'catalogo' | 'solicitud' | 'ordenes';
 type CatalogFilter = 'TODOS' | 'SERVICIO' | 'REPUESTO';
@@ -21,14 +27,31 @@ interface CartItem {
   quantity: number;
 }
 
+interface OrderLine {
+  code: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
 interface ClientOrder {
   id: string;
+  invoiceNumber: string;
   createdAt: string;
   status: 'Creada' | 'Asignada' | 'En desplazamiento' | 'En ejecución' | 'Cerrada';
+  clientName: string;
+  clientRut: string;
+  clientEmail: string;
+  clientPhone: string;
   address: string;
   commune: string;
-  summary: string;
+  notes: string;
+  lines: OrderLine[];
+  subtotal: number;
+  iva: number;
   total: number;
+  smtpStatus: 'ENVIADO' | 'SIMULADO';
 }
 
 const CLIENT_CATALOG: ClientCatalogItem[] = [
@@ -81,43 +104,64 @@ const CLIENT_CATALOG: ClientCatalogItem[] = [
 
 const INITIAL_ORDERS: ClientOrder[] = [
   {
-    id: 'OT-2026-0142',
+    id: 'OC-2026-0142',
+    invoiceNumber: 'F-000142',
     createdAt: '28/11/2026',
     status: 'En ejecución',
+    clientName: 'Cliente DigitalFix',
+    clientRut: '76.123.456-7',
+    clientEmail: 'cliente@digitalfix.cl',
+    clientPhone: '+56 9 8222 1100',
     address: 'Av. Providencia 1244, Depto 402',
     commune: 'Providencia',
-    summary: 'Mantención Preventiva de Tablero General (TDA)',
+    notes: 'Revisión de tablero general.',
+    lines: [
+      {
+        code: 'SRV-TAB-02',
+        name: 'Mantención Preventiva de Tablero General (TDA)',
+        quantity: 1,
+        unitPrice: 64990,
+        subtotal: 64990,
+      },
+    ],
+    subtotal: 64990,
+    iva: 12348,
     total: 77338,
-  },
-  {
-    id: 'OT-2026-0118',
-    createdAt: '19/11/2026',
-    status: 'Cerrada',
-    address: 'Av. Pajaritos 3195',
-    commune: 'Maipú',
-    summary: 'Visita Técnica Eléctrica de Emergencia + Interruptor Diferencial 25A',
-    total: 69000,
+    smtpStatus: 'SIMULADO',
   },
 ];
 
 @Component({
   standalone: true,
   selector: 'app-portal-cliente',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './portal-cliente.component.html',
   styleUrl: './portal-cliente.component.css',
 })
-export class PortalClienteComponent {
+export class PortalClienteComponent implements OnInit {
+  private readonly msalService = inject(MsalService, { optional: true });
+  private readonly router = inject(Router);
+  private readonly plainHttp = new HttpClient(inject(HttpBackend));
   readonly authService = inject(AuthService);
 
   readonly activeTab = signal<PortalTab>('catalogo');
   readonly filter = signal<CatalogFilter>('TODOS');
   readonly cart = signal<CartItem[]>([]);
   readonly orders = signal<ClientOrder[]>(INITIAL_ORDERS);
+  readonly selectedInvoice = signal<ClientOrder | null>(null);
+  readonly submitting = signal(false);
 
+  // Indica si estamos en la portada pública '/' (sin MainLayout)
+  get isPublicStorefront(): boolean {
+    return this.router.url === '/' || this.router.url.startsWith('/#') || this.router.url.startsWith('/?');
+  }
+
+  clientName = '';
+  clientRut = '';
+  clientEmail = '';
+  phone = '';
   address = '';
   commune = 'Santiago Centro';
-  phone = '';
   notes = '';
   confirmationMessage = '';
 
@@ -130,6 +174,24 @@ export class PortalClienteComponent {
   readonly cartSubtotal = computed(() => this.cart().reduce((acc, c) => acc + c.item.price * c.quantity, 0));
   readonly cartIva = computed(() => Math.round(this.cartSubtotal() * 0.19));
   readonly cartTotal = computed(() => this.cartSubtotal() + this.cartIva());
+
+  ngOnInit(): void {
+    // Si un colaborador vuelve desde Microsoft SSO hacia '/', lo redirigimos a /home.
+    if (this.isPublicStorefront && this.msalService?.instance.getActiveAccount()) {
+      this.authService.syncFromActiveAccount();
+      void this.authService.loadSession().finally(() => {
+        void this.router.navigateByUrl('/home', { replaceUrl: true }).finally(() => ocultarPantallaCarga());
+      });
+      return;
+    }
+
+    const current = this.authService.currentUser();
+    if (current) {
+      this.clientName = current.name;
+      this.clientEmail = current.email;
+    }
+    ocultarPantallaCarga();
+  }
 
   setTab(tab: PortalTab): void {
     this.confirmationMessage = '';
@@ -155,30 +217,95 @@ export class PortalClienteComponent {
     );
   }
 
-  submitOrder(): void {
-    if (this.cart().length === 0 || !this.address.trim()) {
+  async submitOrder(): Promise<void> {
+    if (this.cart().length === 0 || !this.address.trim() || !this.clientEmail.trim()) {
       return;
     }
 
-    const summary = this.cart()
-      .map((c) => `${c.quantity}x ${c.item.name}`)
-      .join(' + ');
+    this.submitting.set(true);
+    const seq = Math.floor(200 + Math.random() * 799);
+    const orderId = `OC-2026-0${seq}`;
+    const invoiceNumber = `F-000${seq}`;
+
+    const lines: OrderLine[] = this.cart().map((c) => ({
+      code: c.item.code,
+      name: c.item.name,
+      quantity: c.quantity,
+      unitPrice: c.item.price,
+      subtotal: c.item.price * c.quantity,
+    }));
+
+    const subtotal = this.cartSubtotal();
+    const iva = this.cartIva();
+    const total = this.cartTotal();
+
+    let smtpStatus: 'ENVIADO' | 'SIMULADO' = 'SIMULADO';
+    try {
+      await firstValueFrom(
+        this.plainHttp.post(`${environment.bffUrl}/api/v1/public/orden-compra`, {
+          orderId,
+          invoiceNumber,
+          clientName: this.clientName.trim() || 'Cliente DigitalFix',
+          clientRut: this.clientRut.trim() || 'Sin RUT',
+          clientEmail: this.clientEmail.trim(),
+          clientPhone: this.phone.trim() || 'No informado',
+          address: this.address.trim(),
+          commune: this.commune,
+          notes: this.notes.trim(),
+          lines,
+          subtotal,
+          iva,
+          total,
+        }),
+      );
+      smtpStatus = 'ENVIADO';
+    } catch {
+      smtpStatus = 'SIMULADO';
+    }
 
     const newOrder: ClientOrder = {
-      id: `OT-2026-${String(Math.floor(200 + Math.random() * 799))}`,
+      id: orderId,
+      invoiceNumber,
       createdAt: new Date().toLocaleDateString('es-CL'),
       status: 'Creada',
+      clientName: this.clientName.trim() || 'Cliente DigitalFix',
+      clientRut: this.clientRut.trim() || 'Sin RUT',
+      clientEmail: this.clientEmail.trim(),
+      clientPhone: this.phone.trim() || 'No informado',
       address: this.address.trim(),
       commune: this.commune,
-      summary,
-      total: this.cartTotal(),
+      notes: this.notes.trim(),
+      lines,
+      subtotal,
+      iva,
+      total,
+      smtpStatus,
     };
 
     this.orders.update((list) => [newOrder, ...list]);
     this.cart.set([]);
     this.address = '';
     this.notes = '';
-    this.confirmationMessage = `Solicitud ${newOrder.id} registrada correctamente.`;
+    this.submitting.set(false);
+    this.selectedInvoice.set(newOrder);
+    this.confirmationMessage =
+      smtpStatus === 'ENVIADO'
+        ? `Orden de Compra ${newOrder.id} y Factura ${newOrder.invoiceNumber} enviadas por SMTP a ${newOrder.clientEmail}.`
+        : `Orden de Compra ${newOrder.id} y Factura Simulada ${newOrder.invoiceNumber} generadas para ${newOrder.clientEmail}.`;
     this.activeTab.set('ordenes');
+  }
+
+  openInvoice(order: ClientOrder): void {
+    this.selectedInvoice.set(order);
+  }
+
+  closeInvoice(): void {
+    this.selectedInvoice.set(null);
+  }
+
+  printInvoice(): void {
+    if (typeof window !== 'undefined') {
+      window.print();
+    }
   }
 }

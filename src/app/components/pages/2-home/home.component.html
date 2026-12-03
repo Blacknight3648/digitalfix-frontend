@@ -1,7 +1,7 @@
 <header class="page-head">
   <div class="page-head-text">
     <h1>Órdenes de trabajo</h1>
-    <p>{{ ordenes.length }} órdenes en el sistema · vista de {{ etiquetaRol[rolActual] }}</p>
+    <p>{{ totalEnSistema }} órdenes en el sistema · vista de {{ etiquetaRol[rolActual] }}</p>
   </div>
   <div class="page-head-actions">
     <button class="btn-refresh" type="button" (click)="cargarOrdenes()" [disabled]="cargando"
@@ -21,13 +21,13 @@
   <div class="chips" role="tablist" aria-label="Filtrar por estado">
     <button type="button" class="chip" role="tab" [class.activo]="filtroEstado === ''"
       [attr.aria-selected]="filtroEstado === ''" (click)="filtrarEstado('')">
-      Todas <span class="chip-n">{{ ordenes.length }}</span>
+      Todas <span class="chip-n">{{ totalEnSistema }}</span>
     </button>
     @for (estado of estadosDisponibles; track estado) {
       <button type="button" class="chip" role="tab" [class.activo]="filtroEstado === estado"
         [attr.aria-selected]="filtroEstado === estado" (click)="filtrarEstado(estado)">
         <span class="punto" [class]="'estado-' + claseCssEstado[estado]"></span>
-        {{ etiquetaEstado[estado] }} <span class="chip-n">{{ conteoPorEstado[estado] }}</span>
+        {{ etiquetaEstado[estado] }} <span class="chip-n">{{ conteoPorEstado[estado] ?? 0 }}</span>
       </button>
     }
   </div>
@@ -36,9 +36,9 @@
     <div class="search-input-wrapper">
       <span class="material-icons search-icon">search</span>
       <input type="search" placeholder="Buscar por cliente, N° de orden o servicio" aria-label="Buscar órdenes"
-        [(ngModel)]="terminoBusqueda" (ngModelChange)="pagina = 1" />
+        [(ngModel)]="terminoBusqueda" (ngModelChange)="buscarAlTerminarDeEscribir()" />
       @if (terminoBusqueda) {
-        <button type="button" class="btn-limpiar-busqueda" (click)="terminoBusqueda = ''" aria-label="Limpiar búsqueda">
+        <button type="button" class="btn-limpiar-busqueda" (click)="limpiarBusqueda()" aria-label="Limpiar búsqueda">
           <span class="material-icons">close</span>
         </button>
       }
@@ -47,11 +47,11 @@
     <div class="toolbar-filters">
       <label class="filtro">
         Desde
-        <input type="date" [(ngModel)]="fechaDesde" (ngModelChange)="pagina = 1" [max]="fechaHasta || null" aria-label="Fecha desde" />
+        <input type="date" [(ngModel)]="fechaDesde" (ngModelChange)="irAPagina(1)" [max]="fechaHasta || null" aria-label="Fecha desde" />
       </label>
       <label class="filtro">
         Hasta
-        <input type="date" [(ngModel)]="fechaHasta" (ngModelChange)="pagina = 1" [min]="fechaDesde || null" aria-label="Fecha hasta" />
+        <input type="date" [(ngModel)]="fechaHasta" (ngModelChange)="irAPagina(1)" [min]="fechaDesde || null" aria-label="Fecha hasta" />
       </label>
       @if (hayFiltros) {
         <button type="button" class="btn-secondary btn-sm" (click)="limpiarFiltros()">
@@ -93,7 +93,7 @@
             </tr>
           }
         } @else {
-          @for (orden of ordenesFiltradas | paginar: pagina : tamano; track orden.idOrdenTrabajo) {
+          @for (orden of ordenes; track orden.idOrdenTrabajo) {
             <tr>
               <td class="id-cell" data-label="N°">#{{ orden.idOrdenTrabajo }}</td>
               <td class="col-principal">
@@ -140,7 +140,7 @@
             <tr>
               <td colspan="7" class="empty-hint">
                 <span class="material-icons empty-icon">assignment_late</span>
-                @if (ordenes.length) {
+                @if (totalEnSistema) {
                   <p>Ninguna orden coincide con los filtros aplicados.</p>
                   <button type="button" class="btn-secondary" (click)="limpiarFiltros()">Limpiar filtros</button>
                 } @else {
@@ -159,7 +159,8 @@
     </table>
   </div>
 
-  <app-paginador [total]="ordenesFiltradas.length" [(pagina)]="pagina" [(tamano)]="tamano" />
+  <app-paginador [total]="totalFiltradas" [pagina]="pagina" (paginaChange)="irAPagina($event)"
+    [tamano]="tamano" (tamanoChange)="cambiarTamano($event)" />
 </section>
 
 <!-- =========================================================

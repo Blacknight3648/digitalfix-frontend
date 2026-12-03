@@ -12,7 +12,12 @@ import { roleGuard } from '@contexts/auth/guards/role.guard';
 // (sidebar + topbar) y quedan detrás de authGuard (sesión) y, cuando
 // corresponde, de roleGuard (autorización por rol).
 export const routes: Routes = [
-    { path: '', pathMatch: 'full', component: LoginComponent },
+    {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () => import('@components/pages/10-portal-cliente/portal-cliente.component').then((m) => m.PortalClienteComponent),
+        data: { title: 'DigitalFix - Servicios y Repuestos' },
+    },
     { path: 'login', component: LoginComponent },
     {
         path: '',
