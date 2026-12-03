@@ -153,6 +153,7 @@ export class PortalClienteComponent implements OnInit {
 
   readonly activeTab = signal<PortalTab>('catalogo');
   readonly filter = signal<CatalogFilter>('TODOS');
+  readonly searchQuery = signal('');
   readonly cart = signal<CartItem[]>([]);
   readonly orders = signal<ClientOrder[]>(INITIAL_ORDERS);
   readonly selectedInvoice = signal<ClientOrder | null>(null);
@@ -218,8 +219,16 @@ export class PortalClienteComponent implements OnInit {
 
   readonly filteredCatalog = computed(() => {
     const f = this.filter();
-    const items = this.catalogItems();
-    return f === 'TODOS' ? items : items.filter((item) => item.type === f);
+    const q = this.searchQuery().trim().toLowerCase();
+    return this.catalogItems().filter((item) => {
+      if (f !== 'TODOS' && item.type !== f) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.code.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+      );
+    });
   });
 
   readonly cartCount = computed(() => this.cart().reduce((acc, c) => acc + c.quantity, 0));

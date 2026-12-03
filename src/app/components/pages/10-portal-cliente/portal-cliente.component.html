@@ -82,16 +82,30 @@
           </p>
         </div>
 
-        <div class="filter-bar">
-          <button type="button" class="filter-chip" [class.active]="filter() === 'TODOS'" (click)="filter.set('TODOS')">
-            Todos
-          </button>
-          <button type="button" class="filter-chip" [class.active]="filter() === 'SERVICIO'" (click)="filter.set('SERVICIO')">
-            Servicios
-          </button>
-          <button type="button" class="filter-chip" [class.active]="filter() === 'REPUESTO'" (click)="filter.set('REPUESTO')">
-            Repuestos
-          </button>
+        <div class="catalog-controls">
+          <div class="search-box">
+            <span class="material-icons search-icon">search</span>
+            <input
+              type="search"
+              [ngModel]="searchQuery()"
+              (ngModelChange)="searchQuery.set($event)"
+              placeholder="Buscar servicio o repuesto..."
+              class="search-input"
+              aria-label="Buscar servicio o repuesto"
+            />
+          </div>
+
+          <div class="filter-bar">
+            <button type="button" class="filter-chip" [class.active]="filter() === 'TODOS'" (click)="filter.set('TODOS')">
+              Todos
+            </button>
+            <button type="button" class="filter-chip" [class.active]="filter() === 'SERVICIO'" (click)="filter.set('SERVICIO')">
+              Servicios
+            </button>
+            <button type="button" class="filter-chip" [class.active]="filter() === 'REPUESTO'" (click)="filter.set('REPUESTO')">
+              Repuestos
+            </button>
+          </div>
         </div>
       </div>
 
