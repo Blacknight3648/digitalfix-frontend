@@ -29,7 +29,13 @@ export class SessionExpiredInterceptor implements HttpInterceptor {
           const isClientJwt = this.authService.isClientAuthenticated();
           void this.authService
             .clearLocalSession()
-            .then(() => (isClientJwt ? this.router.navigateByUrl('/', { replaceUrl: true }) : this.authService.login()))
+            .then(async () => {
+              if (isClientJwt) {
+                await this.router.navigateByUrl('/', { replaceUrl: true });
+              } else {
+                await this.authService.login();
+              }
+            })
             .finally(() => {
               this.handlingSessionExpired = false;
             });
