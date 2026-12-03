@@ -149,7 +149,38 @@ export class PortalClienteComponent implements OnInit {
   readonly cart = signal<CartItem[]>([]);
   readonly orders = signal<ClientOrder[]>(INITIAL_ORDERS);
   readonly selectedInvoice = signal<ClientOrder | null>(null);
+  readonly cartOpen = signal(false);
+  readonly clientLoginOpen = signal(false);
   readonly submitting = signal(false);
+
+  // Login modal para clientes (JWT Bearer)
+  loginEmail = '';
+  loginPassword = '';
+  loginError = '';
+  loginLoading = false;
+
+  readonly footerServices = [
+    'Emergencias 24/7',
+    'Mantención de Tableros TDA/TG',
+    'Termografía Infrarroja',
+    'Certificación SEC (TE1)',
+    'Grupos Electrógenos & TTA',
+  ];
+
+  readonly footerParts = [
+    'Disyuntores Diferenciales',
+    'Automáticos Legrand & Schneider',
+    'Cables Libres de Halógeno',
+    'Equipos Iluminación LED',
+    'Barras de Distribución Tetrapolar',
+  ];
+
+  readonly footerBranches = [
+    { region: 'Región de Valparaíso', cities: ['Valparaíso', 'Viña del Mar', 'Quilpué', 'Villa Alemana'] },
+    { region: 'Región Metropolitana', cities: ['Santiago Centro', 'Providencia', 'Maipú'] },
+    { region: "Región de O'Higgins", cities: ['Rancagua'] },
+    { region: 'Región de Coquimbo', cities: ['La Serena'] },
+  ];
 
   // Indica si estamos en la portada pública '/' (sin MainLayout)
   get isPublicStorefront(): boolean {
@@ -185,6 +216,7 @@ export class PortalClienteComponent implements OnInit {
       return;
     }
 
+    this.authService.restoreClientSession();
     const current = this.authService.currentUser();
     if (current) {
       this.clientName = current.name;
@@ -193,9 +225,12 @@ export class PortalClienteComponent implements OnInit {
     ocultarPantallaCarga();
   }
 
-  setTab(tab: PortalTab): void {
+  selectHeaderNav(tab: PortalTab, filter: CatalogFilter = 'TODOS'): void {
     this.confirmationMessage = '';
     this.activeTab.set(tab);
+    if (tab === 'catalogo') {
+      this.filter.set(filter);
+    }
   }
 
   addToCart(item: ClientCatalogItem): void {
@@ -215,6 +250,63 @@ export class PortalClienteComponent implements OnInit {
         .map((c) => (c.item.id === itemId ? { ...c, quantity: c.quantity + delta } : c))
         .filter((c) => c.quantity > 0),
     );
+  }
+
+  removeFromCart(itemId: number): void {
+    this.cart.update((items) => items.filter((c) => c.item.id !== itemId));
+  }
+
+  proceedToCheckout(): void {
+    this.cartOpen.set(false);
+    this.activeTab.set('solicitud');
+  }
+
+  openClientLogin(): void {
+    this.loginError = '';
+    this.clientLoginOpen.set(true);
+  }
+
+  closeClientLogin(): void {
+    this.clientLoginOpen.set(false);
+  }
+
+  submitClientJwtLogin(): void {
+    if (!this.loginEmail.trim() || !this.loginPassword) {
+      this.loginError = 'Ingresa tu correo y contraseña.';
+      return;
+    }
+    this.loginError = '';
+    this.loginLoading = true;
+    this.authService
+      .loginClientWithJwt(this.loginEmail, this.loginPassword)
+      .then(() => {
+        const current = this.authService.currentUser();
+        if (current) {
+          this.clientName = current.name;
+          this.clientEmail = current.email;
+        }
+        this.loginPassword = '';
+        this.clientLoginOpen.set(false);
+      })
+      .catch((err: { status?: number }) => {
+        this.loginError =
+          err?.status === 401 || err?.status === 403
+            ? 'Correo o contraseña incorrectos.'
+            : 'No se pudo conectar con el servicio de clientes. Puedes usar el acceso demo.';
+      })
+      .finally(() => {
+        this.loginLoading = false;
+      });
+  }
+
+  loginClientDemo(): void {
+    this.authService.loginClientDemo(this.loginEmail || 'cliente@digitalfix.cl');
+    const current = this.authService.currentUser();
+    if (current) {
+      this.clientName = current.name;
+      this.clientEmail = current.email;
+    }
+    this.clientLoginOpen.set(false);
   }
 
   async submitOrder(): Promise<void> {

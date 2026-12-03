@@ -1,70 +1,94 @@
 <div class="storefront-shell" [class.public-mode]="isPublicStorefront">
-  <!-- Barra pública superior cuando el usuario entra a la portada '/' -->
-  <nav *ngIf="isPublicStorefront" class="public-topbar">
-    <div class="public-brand">
-      <img src="/digitalfix-128.png" alt="DigitalFix" width="28" height="28" onerror="this.style.display='none'" />
-      <div>
-        <span class="brand-name">DigitalFix</span>
-        <span class="brand-tag">Servicios Eléctricos y Repuestos</span>
-      </div>
-    </div>
-
-    <div class="public-actions">
-      <ng-container *ngIf="authService.currentUser() as user; else loginLinks">
-        <span class="user-chip">{{ user.name }}</span>
-        <button type="button" class="btn-outline" (click)="authService.logout()">Salir</button>
-      </ng-container>
-      <ng-template #loginLinks>
-        <a routerLink="/login" class="btn-staff">
-          <span class="material-icons">badge</span>
-          <span>Acceso Colaboradores / Clientes</span>
-        </a>
-      </ng-template>
-    </div>
-  </nav>
-
-  <div class="portal-page">
-    <header class="portal-header">
-      <div>
-        <h1 class="portal-title">Catálogo y Solicitud de Servicios</h1>
-        <p class="portal-subtitle">
-          Agrega servicios eléctricos o repuestos al carrito y recibe tu Orden de Compra y Factura Simulada por correo.
-        </p>
+  <!-- CABECERA ESTILO MONOLITO (Azul institucional + pestañas tipo carpeta + Carrito) -->
+  <header *ngIf="isPublicStorefront" class="mono-header">
+    <div class="mono-header-inner">
+      <div class="mono-brand" (click)="selectHeaderNav('catalogo', 'TODOS')">
+        <img src="/digitalfix-128.png" alt="DigitalFix" width="30" height="30" onerror="this.style.display='none'" />
+        <div>
+          <span class="mono-brand-name">DigitalFix</span>
+          <span class="mono-brand-sub">Servicios Eléctricos</span>
+        </div>
       </div>
 
-      <div class="portal-tabs" role="tablist">
-        <button type="button" class="tab-btn" [class.active]="activeTab() === 'catalogo'" (click)="setTab('catalogo')">
-          <span class="material-icons">inventory_2</span>
-          <span>Catálogo</span>
+      <nav class="mono-nav" aria-label="Navegación principal">
+        <button
+          type="button"
+          class="mono-tab"
+          [class.active]="activeTab() === 'catalogo' && filter() !== 'REPUESTO'"
+          (click)="selectHeaderNav('catalogo', 'TODOS')"
+        >
+          <span class="mono-tab-title">Catálogo</span>
+          <span class="mono-tab-sub">Todos los servicios</span>
         </button>
-        <button type="button" class="tab-btn" [class.active]="activeTab() === 'solicitud'" (click)="setTab('solicitud')">
+
+        <button
+          type="button"
+          class="mono-tab"
+          [class.active]="activeTab() === 'catalogo' && filter() === 'REPUESTO'"
+          (click)="selectHeaderNav('catalogo', 'REPUESTO')"
+        >
+          <span class="mono-tab-title">Repuestos</span>
+          <span class="mono-tab-sub">Envío y retiro</span>
+        </button>
+
+        <button
+          type="button"
+          class="mono-tab"
+          [class.active]="activeTab() === 'ordenes'"
+          (click)="selectHeaderNav('ordenes')"
+        >
+          <span class="mono-tab-title">Mis Órdenes</span>
+          <span class="mono-tab-sub">Estado en línea</span>
+        </button>
+      </nav>
+
+      <div class="mono-actions">
+        <ng-container *ngIf="authService.currentUser() as user; else clientLoginBtn">
+          <span class="mono-user-chip">{{ user.name.split(' ')[0] }}</span>
+          <button type="button" class="mono-btn-ghost" (click)="authService.logout()">Salir</button>
+        </ng-container>
+        <ng-template #clientLoginBtn>
+          <button type="button" class="mono-btn-white" (click)="openClientLogin()">
+            Ingresar cliente
+          </button>
+        </ng-template>
+
+        <button type="button" class="mono-cart-btn" (click)="cartOpen.set(true)" aria-label="Abrir carrito">
           <span class="material-icons">shopping_cart</span>
-          <span>Carrito ({{ cartCount() }})</span>
-        </button>
-        <button type="button" class="tab-btn" [class.active]="activeTab() === 'ordenes'" (click)="setTab('ordenes')">
-          <span class="material-icons">receipt_long</span>
-          <span>Órdenes de Compra ({{ orders().length }})</span>
+          <span class="mono-cart-count">{{ cartCount() }}</span>
+          <span class="mono-cart-total">${{ cartSubtotal() | number:'1.0-0':'es-CL' }}</span>
         </button>
       </div>
-    </header>
+    </div>
+  </header>
 
+  <main class="portal-page">
     <div *ngIf="confirmationMessage" class="alert-success" role="status">
       <span class="material-icons">mark_email_read</span>
       <span>{{ confirmationMessage }}</span>
     </div>
 
-    <!-- TAB 1: CATÁLOGO -->
+    <!-- TAB 1: CATÁLOGO (sin imágenes ni carrusel, diseño limpio) -->
     <section *ngIf="activeTab() === 'catalogo'" class="tab-content">
-      <div class="filter-bar">
-        <button type="button" class="filter-chip" [class.active]="filter() === 'TODOS'" (click)="filter.set('TODOS')">
-          Todos
-        </button>
-        <button type="button" class="filter-chip" [class.active]="filter() === 'SERVICIO'" (click)="filter.set('SERVICIO')">
-          Servicios
-        </button>
-        <button type="button" class="filter-chip" [class.active]="filter() === 'REPUESTO'" (click)="filter.set('REPUESTO')">
-          Repuestos
-        </button>
+      <div class="section-head">
+        <div>
+          <h1 class="portal-title">Catálogo de Servicios y Repuestos</h1>
+          <p class="portal-subtitle">
+            Selecciona lo que necesitas, agrégalo al carrito y recibe tu Orden de Compra y Factura Simulada por correo.
+          </p>
+        </div>
+
+        <div class="filter-bar">
+          <button type="button" class="filter-chip" [class.active]="filter() === 'TODOS'" (click)="filter.set('TODOS')">
+            Todos
+          </button>
+          <button type="button" class="filter-chip" [class.active]="filter() === 'SERVICIO'" (click)="filter.set('SERVICIO')">
+            Servicios
+          </button>
+          <button type="button" class="filter-chip" [class.active]="filter() === 'REPUESTO'" (click)="filter.set('REPUESTO')">
+            Repuestos
+          </button>
+        </div>
       </div>
 
       <div class="catalog-grid">
@@ -80,19 +104,29 @@
           <div class="card-bottom">
             <span class="price">${{ item.price | number:'1.0-0':'es-CL' }}</span>
             <button type="button" class="btn-primary" (click)="addToCart(item)">
-              + Agregar al carrito
+              + Agregar
             </button>
           </div>
         </article>
       </div>
     </section>
 
-    <!-- TAB 2: CARRITO Y ENVÍO SMTP / FACTURA SIMULADA -->
+    <!-- TAB 2: SOLICITUD / CHECKOUT -->
     <section *ngIf="activeTab() === 'solicitud'" class="tab-content">
+      <div class="section-head">
+        <div>
+          <h1 class="portal-title">Finalizar Orden de Compra</h1>
+          <p class="portal-subtitle">Completa los datos para generar tu Factura Simulada y enviarla por SMTP.</p>
+        </div>
+        <button type="button" class="btn-outline" (click)="selectHeaderNav('catalogo', 'TODOS')">
+          Seguir agregando
+        </button>
+      </div>
+
       <div *ngIf="cart().length === 0" class="empty-box">
         <span class="material-icons empty-icon">shopping_cart</span>
         <p>Tu carrito está vacío. Agrega servicios o repuestos para generar tu Orden de Compra.</p>
-        <button type="button" class="btn-primary" (click)="setTab('catalogo')">Explorar catálogo</button>
+        <button type="button" class="btn-primary" (click)="selectHeaderNav('catalogo', 'TODOS')">Ver catálogo</button>
       </div>
 
       <div *ngIf="cart().length > 0" class="checkout-grid">
@@ -105,7 +139,7 @@
                 <div class="cart-meta">{{ entry.item.code }} · ${{ entry.item.price | number:'1.0-0':'es-CL' }} c/u</div>
               </div>
               <div class="qty-controls">
-                <button type="button" class="qty-btn" (click)="updateQuantity(entry.item.id, -1)">-</button>
+                <button type="button" class="qty-btn" (click)="updateQuantity(entry.item.id, -1)">−</button>
                 <span class="qty-val">{{ entry.quantity }}</span>
                 <button type="button" class="qty-btn" (click)="updateQuantity(entry.item.id, 1)">+</button>
               </div>
@@ -129,7 +163,7 @@
         </div>
 
         <form class="card-panel" (ngSubmit)="submitOrder()">
-          <h2 class="panel-title">Datos para Factura Simulada y Envío SMTP</h2>
+          <h2 class="panel-title">Datos para Factura Simulada y SMTP</h2>
 
           <label class="field-label" for="clientName">Nombre o Razón Social</label>
           <input id="clientName" name="clientName" type="text" [(ngModel)]="clientName" placeholder="Ej: Juan Pérez o Empresa SpA" class="field-input" />
@@ -173,6 +207,13 @@
 
     <!-- TAB 3: ÓRDENES DE COMPRA -->
     <section *ngIf="activeTab() === 'ordenes'" class="tab-content">
+      <div class="section-head">
+        <div>
+          <h1 class="portal-title">Mis Órdenes de Compra</h1>
+          <p class="portal-subtitle">Consulta tus solicitudes y descarga o imprime tu Factura Simulada.</p>
+        </div>
+      </div>
+
       <div class="orders-list">
         <article *ngFor="let order of orders()" class="order-card">
           <div class="order-main">
@@ -194,6 +235,135 @@
         </article>
       </div>
     </section>
+  </main>
+
+  <!-- FOOTER ESTILO MONOLITO (con enlace separado a Ingreso trabajadores) -->
+  <footer *ngIf="isPublicStorefront" class="mono-footer">
+    <div class="mono-footer-grid">
+      <div class="mono-footer-brand">
+        <strong class="mono-footer-logo">DigitalFix</strong>
+        <p>Mantención eléctrica, certificación TE1 y servicio en terreno para empresas e inmuebles en 4 regiones.</p>
+      </div>
+
+      <div>
+        <h4 class="mono-footer-eyebrow">Servicios</h4>
+        <ul>
+          <li *ngFor="let s of footerServices">{{ s }}</li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="mono-footer-eyebrow">Repuestos y materiales</h4>
+        <ul>
+          <li *ngFor="let p of footerParts">{{ p }}</li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="mono-footer-eyebrow">Sucursales</h4>
+        <div class="branches-grid">
+          <div *ngFor="let b of footerBranches">
+            <strong>{{ b.region }}</strong>
+            <ul>
+              <li *ngFor="let c of b.cities">{{ c }}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mono-footer-bottom">
+      <div class="mono-footer-bottom-inner">
+        <span>© 2026 DigitalFix SpA. Todos los derechos reservados.</span>
+        <div class="mono-footer-links">
+          <span>Términos de servicio</span>
+          <span>Políticas de privacidad</span>
+          <span>Protocolo SEC RIC N°02</span>
+          <a routerLink="/login" class="worker-login-link">Ingreso trabajadores</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- DRAWER LATERAL DEL CARRITO (Estilo CartDrawer.tsx) -->
+  <ng-container *ngIf="cartOpen()">
+    <div class="drawer-backdrop" (click)="cartOpen.set(false)"></div>
+    <aside class="cart-drawer" aria-label="Carrito">
+      <div class="drawer-header">
+        <div>
+          <h2 class="drawer-title">Carrito</h2>
+          <p class="drawer-sub">{{ cartCount() === 1 ? '1 ítem' : cartCount() + ' ítems' }}</p>
+        </div>
+        <button type="button" class="btn-outline btn-sm" (click)="cartOpen.set(false)">Cerrar</button>
+      </div>
+
+      <div *ngIf="cart().length === 0" class="drawer-empty">
+        <h3>Tu carrito está vacío</h3>
+        <p>Agrega servicios técnicos en terreno o repuestos del catálogo.</p>
+        <button type="button" class="btn-primary" (click)="cartOpen.set(false)">Ver catálogo</button>
+      </div>
+
+      <ul *ngIf="cart().length > 0" class="drawer-items">
+        <li *ngFor="let entry of cart()" class="drawer-item">
+          <div class="drawer-item-info">
+            <p class="drawer-item-meta">{{ entry.item.code }} · {{ entry.item.type === 'REPUESTO' ? 'Repuesto' : 'Servicio' }}</p>
+            <h4>{{ entry.item.name }}</h4>
+            <p class="drawer-item-price">
+              ${{ (entry.item.price * entry.quantity) | number:'1.0-0':'es-CL' }}
+              <span *ngIf="entry.quantity > 1">(${{ entry.item.price | number:'1.0-0':'es-CL' }} c/u)</span>
+            </p>
+            <button type="button" class="btn-remove" (click)="removeFromCart(entry.item.id)">Quitar</button>
+          </div>
+          <div class="qty-controls">
+            <button type="button" class="qty-btn" (click)="updateQuantity(entry.item.id, -1)">−</button>
+            <span class="qty-val">{{ entry.quantity }}</span>
+            <button type="button" class="qty-btn" (click)="updateQuantity(entry.item.id, 1)">+</button>
+          </div>
+        </li>
+      </ul>
+
+      <div *ngIf="cart().length > 0" class="drawer-footer">
+        <div class="drawer-total-row">
+          <span>Subtotal estimado</span>
+          <strong>${{ cartSubtotal() | number:'1.0-0':'es-CL' }}</strong>
+        </div>
+        <p class="drawer-note">El total con IVA y detalle de Orden de Compra se genera en el siguiente paso.</p>
+        <button type="button" class="btn-primary btn-full" (click)="proceedToCheckout()">
+          Continuar con la solicitud
+        </button>
+      </div>
+    </aside>
+  </ng-container>
+
+  <!-- MODAL LOGIN CLIENTES (JWT Bearer, separado de Microsoft trabajadores) -->
+  <div *ngIf="clientLoginOpen()" class="invoice-backdrop" (click)="closeClientLogin()">
+    <div class="login-modal" (click)="$event.stopPropagation()">
+      <div class="invoice-header">
+        <div>
+          <span class="invoice-kicker">ACCESO CLIENTES (JWT BEARER)</span>
+          <h2 class="invoice-title">Ingresar como Cliente</h2>
+        </div>
+        <button type="button" class="btn-close" (click)="closeClientLogin()">×</button>
+      </div>
+
+      <form (ngSubmit)="submitClientJwtLogin()" class="login-modal-form">
+        <div *ngIf="loginError" class="login-error">{{ loginError }}</div>
+
+        <label class="field-label" for="modalClientEmail">Correo electrónico</label>
+        <input id="modalClientEmail" name="loginEmail" type="email" [(ngModel)]="loginEmail" placeholder="cliente@empresa.cl" class="field-input" required />
+
+        <label class="field-label" for="modalClientPass">Contraseña</label>
+        <input id="modalClientPass" name="loginPassword" type="password" [(ngModel)]="loginPassword" placeholder="Tu contraseña" class="field-input" required />
+
+        <button type="submit" class="btn-primary btn-full" [disabled]="loginLoading">
+          {{ loginLoading ? 'Ingresando...' : 'Ingresar con JWT' }}
+        </button>
+
+        <button type="button" class="btn-outline btn-full" (click)="loginClientDemo()">
+          Entrar como Cliente Demo
+        </button>
+      </form>
+    </div>
   </div>
 
   <!-- MODAL FACTURA SIMULADA Y DETALLE DE ORDEN DE COMPRA -->

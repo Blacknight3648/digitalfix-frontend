@@ -133,31 +133,13 @@ export class LoginComponent implements OnInit {
     }
 
     onSubmit(): void {
-        if (!this.email.trim() || !this.password) {
-            this.errorMessage = 'Ingresa tu correo y contraseña de cliente.';
+        if (!this.email.trim()) {
+            this.errorMessage = 'Ingresa tu correo electrónico institucional.';
             return;
         }
 
-        this.errorMessage = '';
-        this.isRedirecting = true;
-
-        this.authService
-            .loginClientWithJwt(this.email, this.password)
-            .then(() => this.router.navigateByUrl('/portal-cliente', { replaceUrl: true }))
-            .catch((err: { status?: number }) => {
-                this.isRedirecting = false;
-                if (err?.status === 401 || err?.status === 403) {
-                    this.errorMessage = 'Correo o contraseña incorrectos.';
-                } else {
-                    this.errorMessage = 'No se pudo conectar con el servicio de clientes. Puedes usar el acceso demo.';
-                }
-            });
-    }
-
-    loginAsClientDemo(): void {
-        this.errorMessage = '';
-        this.authService.loginClientDemo(this.email);
-        void this.router.navigateByUrl('/portal-cliente', { replaceUrl: true });
+        // Las credenciales de colaboradores las valida Microsoft Entra ID.
+        this.startLogin(this.email.trim());
     }
 
     loginWithMicrosoft(): void {
