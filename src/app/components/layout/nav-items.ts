@@ -16,6 +16,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
     { label: 'Dashboard', path: 'dashboard', icon: 'space_dashboard', roles: ['ADMIN', 'SUPERVISOR', 'CLIENTE', 'AUDITOR'], seccion: 'Operación' },
     { label: 'Órdenes de trabajo', path: 'home', icon: 'assignment', roles: ['ADMIN', 'SUPERVISOR', 'CLIENTE'], seccion: 'Operación' },
+    { label: 'Cuadrillas y Técnicos', path: 'cuadrillas', icon: 'engineering', roles: ['ADMIN', 'SUPERVISOR'], seccion: 'Operación' },
     { label: 'Catálogo técnico', path: 'catalog', icon: 'inventory_2', roles: ['ADMIN', 'SUPERVISOR'], seccion: 'Operación' },
     { label: 'Reportería', path: 'reports', icon: 'insights', roles: ['ADMIN'], seccion: 'Operación' },
     { label: 'Auditoría', path: 'audit', icon: 'fact_check', roles: ['ADMIN', 'AUDITOR'], seccion: 'Operación' },

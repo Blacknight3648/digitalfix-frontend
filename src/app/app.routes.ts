@@ -38,6 +38,12 @@ export const routes: Routes = [
                 data: { title: 'Órdenes de trabajo', roles: ['ADMIN', 'SUPERVISOR', 'CLIENTE'] },
             },
             {
+                path: 'cuadrillas',
+                loadComponent: () => import('@components/pages/13-cuadrillas/cuadrillas.component').then((m) => m.CuadrillasComponent),
+                canActivate: [roleGuard],
+                data: { title: 'Cuadrillas y Técnicos', roles: ['ADMIN', 'SUPERVISOR'] },
+            },
+            {
                 path: 'catalog',
                 loadComponent: () => import('@components/pages/3-catalogo/catalogo.component').then((m) => m.CatalogoComponent),
                 canActivate: [roleGuard],

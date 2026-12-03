@@ -1,0 +1,148 @@
+<div class="cuadrillas-page">
+  <header class="page-head">
+    <div>
+      <h1>Cuadrillas y Profesionales Disponibles</h1>
+      <p>Organiza tus equipos técnicos en terreno para asignarlos a las órdenes de trabajo.</p>
+    </div>
+    <button type="button" class="btn-secondary" (click)="cargarTodo()" [disabled]="cargando()">
+      <span class="material-icons">refresh</span>
+      <span>Actualizar</span>
+    </button>
+  </header>
+
+  @if (error()) {
+    <div class="alert-error">{{ error() }}</div>
+  }
+
+  <div class="layout-grid">
+    <!-- COLUMNA IZQUIERDA: PROFESIONALES DISPONIBLES + CREAR CUADRILLA -->
+    <div class="left-col">
+      <section class="card">
+        <div class="card-head">
+          <h2>Nueva Cuadrilla</h2>
+          <span class="badge-muted">ms-workorders</span>
+        </div>
+
+        <form (ngSubmit)="crearCuadrilla()" class="form-stack">
+          <label class="field-label" for="nombreCuadrilla">Nombre de la cuadrilla *</label>
+          <input
+            id="nombreCuadrilla"
+            name="nombreCuadrilla"
+            type="text"
+            [(ngModel)]="nombreCuadrilla"
+            placeholder="Ej: Cuadrilla Poniente 1"
+            class="field-input"
+            required
+          />
+
+          <label class="field-label" for="liderSelect">Técnico líder *</label>
+          <select id="liderSelect" name="idTecnicoLider" [(ngModel)]="idTecnicoLider" class="field-input" required>
+            <option [ngValue]="null" disabled>Selecciona un profesional...</option>
+            @for (u of profesionalesDisponibles(); track u.id) {
+              <option [ngValue]="u.id">{{ u.nombre }} {{ u.apellido }} ({{ u.nombreRol || u.codigoRol }})</option>
+            }
+          </select>
+
+          <div class="members-check-head">
+            <span class="field-label">Miembros iniciales</span>
+            <label class="toggle-inline">
+              <input type="checkbox" [checked]="soloTecnicos()" (change)="soloTecnicos.set(!soloTecnicos())" />
+              <span>Solo rol Técnico</span>
+            </label>
+          </div>
+
+          <div class="members-check-list">
+            @for (u of profesionalesDisponibles(); track u.id) {
+              <label class="member-check">
+                <input
+                  type="checkbox"
+                  [checked]="miembrosSeleccionados.has(u.id) || u.id === idTecnicoLider"
+                  [disabled]="u.id === idTecnicoLider"
+                  (change)="toggleMiembroInicial(u.id)"
+                />
+                <span>{{ u.nombre }} {{ u.apellido }}</span>
+                <small>{{ u.codigoRol }}</small>
+              </label>
+            }
+          </div>
+
+          <button type="submit" class="btn-primary" [disabled]="guardando() || !nombreCuadrilla.trim() || !idTecnicoLider">
+            {{ guardando() ? 'Creando...' : 'Crear cuadrilla' }}
+          </button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Profesionales Disponibles ({{ profesionalesDisponibles().length }})</h2>
+          <span class="badge-muted">ms-user</span>
+        </div>
+
+        <div class="tech-list">
+          @for (u of profesionalesDisponibles(); track u.id) {
+            <div class="tech-row">
+              <div>
+                <strong>{{ u.nombre }} {{ u.apellido }}</strong>
+                <div class="tech-meta">{{ u.email }}</div>
+              </div>
+              <span class="role-pill">{{ u.nombreRol || u.codigoRol }}</span>
+            </div>
+          } @empty {
+            <p class="empty-text">No hay colaboradores disponibles con este filtro.</p>
+          }
+        </div>
+      </section>
+    </div>
+
+    <!-- COLUMNA DERECHA: CUADRILLAS EXISTENTES -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Cuadrillas Registradas ({{ cuadrillas().length }})</h2>
+      </div>
+
+      <div class="crews-list">
+        @for (c of cuadrillas(); track c.idCuadrilla) {
+          <article class="crew-card">
+            <div class="crew-top">
+              <div>
+                <h3>{{ c.nombre }}</h3>
+                <p class="crew-leader">Líder: <strong>{{ nombreUsuario(c.idTecnicoLider) }}</strong></p>
+              </div>
+              <div class="crew-actions">
+                <span class="status-pill">{{ c.estado }}</span>
+                <button type="button" class="btn-danger-sm" (click)="eliminarCuadrilla(c)">Eliminar</button>
+              </div>
+            </div>
+
+            <div class="crew-members">
+              @for (idTec of c.miembros; track idTec) {
+                <span class="member-chip">
+                  <span>{{ nombreUsuario(idTec) }} · {{ rolUsuario(idTec) }}</span>
+                  @if (idTec !== c.idTecnicoLider) {
+                    <button type="button" class="chip-remove" (click)="quitarMiembro(c, idTec)" title="Quitar">×</button>
+                  }
+                </span>
+              }
+            </div>
+
+            @if (disponiblesParaCuadrilla(c).length > 0) {
+              <div class="add-member-row">
+                <select [(ngModel)]="miembroPorAgregar[c.idCuadrilla]" class="field-input">
+                  <option [ngValue]="null">Agregar colaborador como técnico...</option>
+                  @for (u of disponiblesParaCuadrilla(c); track u.id) {
+                    <option [ngValue]="u.id">{{ u.nombre }} {{ u.apellido }} ({{ u.codigoRol }})</option>
+                  }
+                </select>
+                <button type="button" class="btn-secondary" (click)="agregarMiembro(c)" [disabled]="!miembroPorAgregar[c.idCuadrilla]">
+                  + Agregar
+                </button>
+              </div>
+            }
+          </article>
+        } @empty {
+          <p class="empty-text">Todavía no hay cuadrillas creadas. Crea la primera en el panel izquierdo.</p>
+        }
+      </div>
+    </section>
+  </div>
+</div>
