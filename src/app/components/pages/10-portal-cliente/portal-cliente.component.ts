@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpBackend, HttpClient } from '@angular/common/http';
+import { HttpBackend, HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MsalService } from '@azure/msal-angular';
@@ -8,6 +8,10 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@contexts/auth/auth.service';
 import { environment } from '@config/environment';
 import { ocultarPantallaCarga } from '@config/pantalla-carga';
+import { ServicioCatalogo } from '@remote/dto/catalogo-servicio.dto';
+import { Repuesto } from '@remote/dto/repuesto.dto';
+import { CrearOrdenTrabajoPeticion, OrdenTrabajo } from '@remote/dto/orden-trabajo.dto';
+import { Pagina } from '@remote/dto/pagina.dto';
 
 type PortalTab = 'catalogo' | 'solicitud' | 'ordenes';
 type CatalogFilter = 'TODOS' | 'SERVICIO' | 'REPUESTO';
@@ -152,6 +156,9 @@ export class PortalClienteComponent implements OnInit {
   readonly cartOpen = signal(false);
   readonly clientLoginOpen = signal(false);
   readonly submitting = signal(false);
+  readonly catalogItems = signal<ClientCatalogItem[]>(CLIENT_CATALOG);
+  readonly backendConnected = signal(false);
+  readonly loadingCatalog = signal(false);
 
   // Login modal para clientes (JWT Bearer)
   loginEmail = '';
@@ -198,7 +205,8 @@ export class PortalClienteComponent implements OnInit {
 
   readonly filteredCatalog = computed(() => {
     const f = this.filter();
-    return f === 'TODOS' ? CLIENT_CATALOG : CLIENT_CATALOG.filter((item) => item.type === f);
+    const items = this.catalogItems();
+    return f === 'TODOS' ? items : items.filter((item) => item.type === f);
   });
 
   readonly cartCount = computed(() => this.cart().reduce((acc, c) => acc + c.quantity, 0));
@@ -222,7 +230,110 @@ export class PortalClienteComponent implements OnInit {
       this.clientName = current.name;
       this.clientEmail = current.email;
     }
+    void this.cargarDesdeMicroservicios();
     ocultarPantallaCarga();
+  }
+
+  private authHeaders(): HttpHeaders {
+    const token = this.authService.getClientToken();
+    return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
+  }
+
+  async cargarDesdeMicroservicios(): Promise<void> {
+    this.loadingCatalog.set(true);
+    const headers = this.authHeaders();
+    const params = new HttpParams().set('soloActivos', 'true');
+
+    const [serviciosRes, repuestosRes, ordenesRes] = await Promise.allSettled([
+      firstValueFrom(
+        this.plainHttp.get<ServicioCatalogo[]>(`${environment.bffUrl}/api/servicios`, { headers, params }),
+      ),
+      firstValueFrom(
+        this.plainHttp.get<Repuesto[]>(`${environment.bffUrl}/api/catalog/repuestos`, { headers, params }),
+      ),
+      firstValueFrom(
+        this.plainHttp.get<Pagina<OrdenTrabajo>>(`${environment.bffUrl}/api/ordenes-trabajo`, {
+          headers,
+          params: new HttpParams().set('pagina', '0').set('tamano', '20'),
+        }),
+      ),
+    ]);
+
+    const mergedCatalog: ClientCatalogItem[] = [];
+    let anyConnected = false;
+
+    if (serviciosRes.status === 'fulfilled' && Array.isArray(serviciosRes.value)) {
+      anyConnected = true;
+      for (const s of serviciosRes.value) {
+        mergedCatalog.push({
+          id: s.idServicio,
+          code: s.codigo,
+          name: s.nombre,
+          description: s.descripcion || 'Servicio técnico especializado en terreno.',
+          category: 'Servicios',
+          type: 'SERVICIO',
+          price: s.tarifa,
+        });
+      }
+    }
+
+    if (repuestosRes.status === 'fulfilled' && Array.isArray(repuestosRes.value)) {
+      anyConnected = true;
+      for (const r of repuestosRes.value) {
+        mergedCatalog.push({
+          id: 100000 + r.idRepuesto,
+          code: r.codigo,
+          name: r.nombre,
+          description: r.descripcion || `Stock disponible: ${r.stockDisponible} ${r.unidadMedida}`,
+          category: 'Repuestos',
+          type: 'REPUESTO',
+          price: r.precioUnitario,
+        });
+      }
+    }
+
+    if (mergedCatalog.length > 0) {
+      this.catalogItems.set(mergedCatalog);
+    }
+
+    if (ordenesRes.status === 'fulfilled' && Array.isArray(ordenesRes.value?.contenido)) {
+      anyConnected = true;
+      const mappedOrders: ClientOrder[] = ordenesRes.value.contenido.map((ot) => {
+        const lines: OrderLine[] = (ot.servicios ?? []).map((s) => ({
+          code: `SRV-${s.idServicio}`,
+          name: s.descripcionManoObra,
+          quantity: 1,
+          unitPrice: s.precioManoObra,
+          subtotal: s.precioManoObra,
+        }));
+        const subtotal = ot.totalManoObra || lines.reduce((acc, l) => acc + l.subtotal, 0);
+        const iva = Math.round(subtotal * 0.19);
+        return {
+          id: `OT-${ot.idOrdenTrabajo}`,
+          invoiceNumber: `F-${String(ot.idOrdenTrabajo).padStart(6, '0')}`,
+          createdAt: ot.fechaIngreso ? new Date(ot.fechaIngreso).toLocaleDateString('es-CL') : '-',
+          status: (ot.estado as ClientOrder['status']) || 'Creada',
+          clientName: ot.cliente?.nombreCompleto || 'Cliente DigitalFix',
+          clientRut: ot.cliente?.rut || 'Sin RUT',
+          clientEmail: this.clientEmail || 'cliente@digitalfix.cl',
+          clientPhone: this.phone || '-',
+          address: ot.observaciones || 'Atención en terreno',
+          commune: this.commune,
+          notes: ot.observaciones || '',
+          lines,
+          subtotal,
+          iva,
+          total: subtotal + iva,
+          smtpStatus: 'ENVIADO',
+        };
+      });
+      if (mappedOrders.length > 0) {
+        this.orders.set(mappedOrders);
+      }
+    }
+
+    this.backendConnected.set(anyConnected);
+    this.loadingCatalog.set(false);
   }
 
   selectHeaderNav(tab: PortalTab, filter: CatalogFilter = 'TODOS'): void {
@@ -316,8 +427,9 @@ export class PortalClienteComponent implements OnInit {
 
     this.submitting.set(true);
     const seq = Math.floor(200 + Math.random() * 799);
-    const orderId = `OC-2026-0${seq}`;
-    const invoiceNumber = `F-000${seq}`;
+    let orderId = `OC-2026-0${seq}`;
+    let invoiceNumber = `F-000${seq}`;
+    let smtpStatus: 'ENVIADO' | 'SIMULADO' = 'SIMULADO';
 
     const lines: OrderLine[] = this.cart().map((c) => ({
       code: c.item.code,
@@ -331,26 +443,30 @@ export class PortalClienteComponent implements OnInit {
     const iva = this.cartIva();
     const total = this.cartTotal();
 
-    let smtpStatus: 'ENVIADO' | 'SIMULADO' = 'SIMULADO';
+    // Conexión real a ms-workorders (vía BFF), que dispara ms-admin-queues -> ms-notify (SMTP) y Kafka.
+    const serviceLines = this.cart().filter((c) => c.item.type === 'SERVICIO');
+    const orderPayload: CrearOrdenTrabajoPeticion = {
+      idCliente: 1,
+      observaciones: `OC ${orderId} | Cliente: ${this.clientName.trim() || 'Cliente DigitalFix'} (${this.clientEmail.trim()}) | Dir: ${this.address.trim()}, ${this.commune} | ${this.notes.trim()}`.trim(),
+      servicios: serviceLines.map((c) => ({
+        idServicio: c.item.id,
+        descripcionManoObra: `${c.quantity}x ${c.item.name}`,
+        precioManoObra: c.item.price * c.quantity,
+      })),
+    };
+
     try {
-      await firstValueFrom(
-        this.plainHttp.post(`${environment.bffUrl}/api/v1/public/orden-compra`, {
-          orderId,
-          invoiceNumber,
-          clientName: this.clientName.trim() || 'Cliente DigitalFix',
-          clientRut: this.clientRut.trim() || 'Sin RUT',
-          clientEmail: this.clientEmail.trim(),
-          clientPhone: this.phone.trim() || 'No informado',
-          address: this.address.trim(),
-          commune: this.commune,
-          notes: this.notes.trim(),
-          lines,
-          subtotal,
-          iva,
-          total,
+      const created = await firstValueFrom(
+        this.plainHttp.post<OrdenTrabajo>(`${environment.bffUrl}/api/ordenes-trabajo`, orderPayload, {
+          headers: this.authHeaders(),
         }),
       );
+      if (created?.idOrdenTrabajo) {
+        orderId = `OT-${created.idOrdenTrabajo}`;
+        invoiceNumber = `F-${String(created.idOrdenTrabajo).padStart(6, '0')}`;
+      }
       smtpStatus = 'ENVIADO';
+      this.backendConnected.set(true);
     } catch {
       smtpStatus = 'SIMULADO';
     }
