@@ -20,6 +20,12 @@ export const routes: Routes = [
         canActivate: [authGuard],
         children: [
             {
+                path: 'portal-cliente',
+                loadComponent: () => import('@components/pages/10-portal-cliente/portal-cliente.component').then((m) => m.PortalClienteComponent),
+                canActivate: [roleGuard],
+                data: { title: 'Portal de Clientes', roles: ['CLIENTE'] },
+            },
+            {
                 path: 'dashboard',
                 loadComponent: () => import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
                 data: {

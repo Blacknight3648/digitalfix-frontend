@@ -55,7 +55,15 @@ export class LoginComponent implements OnInit {
     }
 
     ngOnInit(): void {
+        if (this.authService.restoreClientSession()) {
+            this.router
+                .navigateByUrl('/portal-cliente', { replaceUrl: true })
+                .finally(() => ocultarPantallaCarga());
+            return;
+        }
+
         if (!this.msalService) {
+            ocultarPantallaCarga();
             return;
         }
 
@@ -125,14 +133,31 @@ export class LoginComponent implements OnInit {
     }
 
     onSubmit(): void {
-        if (!this.email) {
-            this.errorMessage = 'Ingresa tu correo electrónico institucional.';
+        if (!this.email.trim() || !this.password) {
+            this.errorMessage = 'Ingresa tu correo y contraseña de cliente.';
             return;
         }
 
-        // Las credenciales las valida Microsoft Entra ID; el email ingresado
-        // se envía como sugerencia (loginHint) para precargar la pantalla de Microsoft.
-        this.startLogin(this.email);
+        this.errorMessage = '';
+        this.isRedirecting = true;
+
+        this.authService
+            .loginClientWithJwt(this.email, this.password)
+            .then(() => this.router.navigateByUrl('/portal-cliente', { replaceUrl: true }))
+            .catch((err: { status?: number }) => {
+                this.isRedirecting = false;
+                if (err?.status === 401 || err?.status === 403) {
+                    this.errorMessage = 'Correo o contraseña incorrectos.';
+                } else {
+                    this.errorMessage = 'No se pudo conectar con el servicio de clientes. Puedes usar el acceso demo.';
+                }
+            });
+    }
+
+    loginAsClientDemo(): void {
+        this.errorMessage = '';
+        this.authService.loginClientDemo(this.email);
+        void this.router.navigateByUrl('/portal-cliente', { replaceUrl: true });
     }
 
     loginWithMicrosoft(): void {

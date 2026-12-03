@@ -14,6 +14,7 @@ export interface NavItem {
 // 'home' se mantiene como path de Órdenes de trabajo porque ya está protegido
 // end-to-end desde el login; renombrarlo a 'workorders' queda fuera de este ajuste.
 export const NAV_ITEMS: NavItem[] = [
+    { label: 'Portal Cliente', path: 'portal-cliente', icon: 'storefront', roles: ['CLIENTE'], seccion: 'Operación' },
     { label: 'Dashboard', path: 'dashboard', icon: 'space_dashboard', roles: ['ADMIN', 'SUPERVISOR', 'CLIENTE', 'AUDITOR'], seccion: 'Operación' },
     { label: 'Órdenes de trabajo', path: 'home', icon: 'assignment', roles: ['ADMIN', 'SUPERVISOR', 'CLIENTE'], seccion: 'Operación' },
     { label: 'Catálogo técnico', path: 'catalog', icon: 'inventory_2', roles: ['ADMIN', 'SUPERVISOR'], seccion: 'Operación' },

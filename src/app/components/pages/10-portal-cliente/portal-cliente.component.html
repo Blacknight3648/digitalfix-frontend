@@ -1,0 +1,191 @@
+<div class="portal-page">
+  <header class="portal-header">
+    <div>
+      <h1 class="portal-title">Portal de Clientes</h1>
+      <p class="portal-subtitle">
+        Bienvenido, {{ authService.currentUser()?.name || 'Cliente' }}. Solicita servicios eléctricos y revisa el estado de tus órdenes.
+      </p>
+    </div>
+
+    <div class="portal-tabs" role="tablist">
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="activeTab() === 'catalogo'"
+        (click)="setTab('catalogo')"
+      >
+        <span class="material-icons">inventory_2</span>
+        <span>Catálogo</span>
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="activeTab() === 'solicitud'"
+        (click)="setTab('solicitud')"
+      >
+        <span class="material-icons">shopping_cart</span>
+        <span>Mi Solicitud ({{ cartCount() }})</span>
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="activeTab() === 'ordenes'"
+        (click)="setTab('ordenes')"
+      >
+        <span class="material-icons">assignment</span>
+        <span>Mis Órdenes ({{ orders().length }})</span>
+      </button>
+    </div>
+  </header>
+
+  <div *ngIf="confirmationMessage" class="alert-success" role="status">
+    <span class="material-icons">check_circle</span>
+    <span>{{ confirmationMessage }}</span>
+  </div>
+
+  <!-- TAB 1: CATÁLOGO -->
+  <section *ngIf="activeTab() === 'catalogo'" class="tab-content">
+    <div class="filter-bar">
+      <button type="button" class="filter-chip" [class.active]="filter() === 'TODOS'" (click)="filter.set('TODOS')">
+        Todos
+      </button>
+      <button type="button" class="filter-chip" [class.active]="filter() === 'SERVICIO'" (click)="filter.set('SERVICIO')">
+        Servicios
+      </button>
+      <button type="button" class="filter-chip" [class.active]="filter() === 'REPUESTO'" (click)="filter.set('REPUESTO')">
+        Repuestos
+      </button>
+    </div>
+
+    <div class="catalog-grid">
+      <article *ngFor="let item of filteredCatalog()" class="catalog-card">
+        <div class="card-top">
+          <span class="badge" [class.badge-service]="item.type === 'SERVICIO'" [class.badge-part]="item.type === 'REPUESTO'">
+            {{ item.type === 'SERVICIO' ? 'Servicio' : 'Repuesto' }}
+          </span>
+          <span class="item-code">{{ item.code }}</span>
+        </div>
+        <h2 class="card-title">{{ item.name }}</h2>
+        <p class="card-desc">{{ item.description }}</p>
+        <div class="card-bottom">
+          <span class="price">${{ item.price | number:'1.0-0':'es-CL' }}</span>
+          <button type="button" class="btn-primary" (click)="addToCart(item)">
+            + Agregar
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- TAB 2: MI SOLICITUD -->
+  <section *ngIf="activeTab() === 'solicitud'" class="tab-content">
+    <div *ngIf="cart().length === 0" class="empty-box">
+      <span class="material-icons empty-icon">shopping_cart</span>
+      <p>Aún no agregas servicios o repuestos a tu solicitud.</p>
+      <button type="button" class="btn-primary" (click)="setTab('catalogo')">Explorar catálogo</button>
+    </div>
+
+    <div *ngIf="cart().length > 0" class="checkout-grid">
+      <div class="card-panel">
+        <h2 class="panel-title">Servicios y Repuestos Seleccionados</h2>
+        <div class="cart-list">
+          <div *ngFor="let entry of cart()" class="cart-row">
+            <div>
+              <div class="cart-name">{{ entry.item.name }}</div>
+              <div class="cart-meta">{{ entry.item.code }} · ${{ entry.item.price | number:'1.0-0':'es-CL' }} c/u</div>
+            </div>
+            <div class="qty-controls">
+              <button type="button" class="qty-btn" (click)="updateQuantity(entry.item.id, -1)">-</button>
+              <span class="qty-val">{{ entry.quantity }}</span>
+              <button type="button" class="qty-btn" (click)="updateQuantity(entry.item.id, 1)">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="totals-box">
+          <div class="total-row">
+            <span>Subtotal Neto</span>
+            <span>${{ cartSubtotal() | number:'1.0-0':'es-CL' }}</span>
+          </div>
+          <div class="total-row">
+            <span>IVA (19%)</span>
+            <span>${{ cartIva() | number:'1.0-0':'es-CL' }}</span>
+          </div>
+          <div class="total-row total-final">
+            <span>Total Estimado</span>
+            <span>${{ cartTotal() | number:'1.0-0':'es-CL' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <form class="card-panel" (ngSubmit)="submitOrder()">
+        <h2 class="panel-title">Datos de Atención</h2>
+
+        <label class="field-label" for="clientAddress">Dirección de atención *</label>
+        <input
+          id="clientAddress"
+          name="address"
+          type="text"
+          [(ngModel)]="address"
+          placeholder="Calle, número y depto/oficina"
+          class="field-input"
+          required
+        />
+
+        <label class="field-label" for="clientCommune">Comuna</label>
+        <select id="clientCommune" name="commune" [(ngModel)]="commune" class="field-input">
+          <option value="Santiago Centro">Santiago Centro</option>
+          <option value="Providencia">Providencia</option>
+          <option value="Las Condes">Las Condes</option>
+          <option value="Maipú">Maipú</option>
+          <option value="La Florida">La Florida</option>
+          <option value="Puente Alto">Puente Alto</option>
+        </select>
+
+        <label class="field-label" for="clientPhone">Teléfono de contacto</label>
+        <input
+          id="clientPhone"
+          name="phone"
+          type="tel"
+          [(ngModel)]="phone"
+          placeholder="+56 9 0000 0000"
+          class="field-input"
+        />
+
+        <label class="field-label" for="clientNotes">Observaciones</label>
+        <textarea
+          id="clientNotes"
+          name="notes"
+          rows="3"
+          [(ngModel)]="notes"
+          placeholder="Detalle breve del problema o horario sugerido..."
+          class="field-input"
+        ></textarea>
+
+        <button type="submit" class="btn-primary btn-full" [disabled]="!address.trim()">
+          Enviar Solicitud
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- TAB 3: MIS ÓRDENES -->
+  <section *ngIf="activeTab() === 'ordenes'" class="tab-content">
+    <div class="orders-list">
+      <article *ngFor="let order of orders()" class="order-card">
+        <div class="order-main">
+          <div class="order-top">
+            <span class="order-id">{{ order.id }}</span>
+            <span class="order-date">{{ order.createdAt }}</span>
+          </div>
+          <div class="order-summary">{{ order.summary }}</div>
+          <div class="order-address">{{ order.address }} · {{ order.commune }}</div>
+        </div>
+        <div class="order-side">
+          <span class="status-pill">{{ order.status }}</span>
+          <span class="order-total">${{ order.total | number:'1.0-0':'es-CL' }}</span>
+        </div>
+      </article>
+    </div>
+  </section>
+</div>

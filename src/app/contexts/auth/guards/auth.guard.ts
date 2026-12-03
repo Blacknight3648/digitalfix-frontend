@@ -12,6 +12,10 @@ export const authGuard: CanActivateFn = async () => {
     const authService = inject(AuthService);
     const router = inject(Router);
 
+    if (authService.restoreClientSession()) {
+        return true;
+    }
+
     if (msalService?.instance.getActiveAccount()) {
         await authService.loadSession();
         return true;

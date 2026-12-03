@@ -154,7 +154,7 @@
                 <!-- Títulos -->
                 <div class="form-header">
                     <h1 class="welcome-title">¡Bienvenido!</h1>
-                    <p class="welcome-subtitle">Inicia sesión con tus credenciales para acceder a la plataforma.</p>
+                    <p class="welcome-subtitle">Clientes ingresan con su correo y contraseña; equipo interno con Microsoft.</p>
                 </div>
 
                 <!-- Mensaje de Error (si existe) -->
@@ -270,11 +270,15 @@
                     </div>
                 </form>
 
-                <!-- Pie de Formulario: Ayuda -->
-                <div class="form-footer">
+                <!-- Pie de Formulario: Ayuda y Acceso Demo Cliente -->
+                <div class="form-footer" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                     <button type="button" class="link-footer-button" (click)="showTroubleInfo()">
                         <span class="material-icons help-mini-icon">help_outline</span>
                         <span>Problemas para iniciar sesión</span>
+                    </button>
+                    <button type="button" class="link-footer-button" (click)="loginAsClientDemo()">
+                        <span class="material-icons help-mini-icon">storefront</span>
+                        <span>Demo Portal Cliente</span>
                     </button>
                 </div>
             </div>

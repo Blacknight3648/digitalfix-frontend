@@ -4,6 +4,22 @@
 import { EstadoCuadrilla, EstadoOrden } from '@models/orden-trabajo.model';
 
 // ============================================================================
+// Consultas
+// ============================================================================
+
+// GET /api/ordenes-trabajo: filtros opcionales y página (desde 1). Fechas en formato YYYY-MM-DD.
+// `texto` busca en el N° de orden, el cliente y los servicios de la orden.
+export interface FiltroOrdenesTrabajo {
+    estado?: EstadoOrden;
+    idCliente?: number;
+    texto?: string;
+    desde?: string;
+    hasta?: string;
+    pagina: number;
+    tamano: number;
+}
+
+// ============================================================================
 // Respuestas
 // ============================================================================
 export interface ClienteResumen {

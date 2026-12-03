@@ -12,6 +12,7 @@ import {
 import { appConfig } from './app/app.config';
 import { msalInstanceFactory, msalInterceptorConfigFactory } from '@contexts/auth/msal.config';
 import { AUTH_REDIRECT_ERROR, prepareAuth } from '@contexts/auth/auth-startup';
+import { ClientJwtInterceptor } from '@contexts/auth/client-jwt.interceptor';
 import { SessionExpiredInterceptor } from '@contexts/auth/session-expired.interceptor';
 import { App } from './app/app';
 
@@ -64,8 +65,9 @@ function startApp(): void {
             // Registra el mapa de rutas para que el interceptor sepa a qué API adjuntar el token
             { provide: MSAL_INTERCEPTOR_CONFIG, useFactory: msalInterceptorConfigFactory },
 
-            // Activa los interceptores HTTP: MSAL adjunta/renueva el Bearer token y
-            // SessionExpiredInterceptor reinicia sesión ante un 401 del backend.
+            // Activa los interceptores HTTP: ClientJwtInterceptor adjunta el Bearer token
+            // de clientes JWT, MSAL el de Microsoft y SessionExpiredInterceptor maneja 401.
+            { provide: HTTP_INTERCEPTORS, useClass: ClientJwtInterceptor, multi: true },
             { provide: HTTP_INTERCEPTORS, useClass: MsalInterceptor, multi: true },
             { provide: HTTP_INTERCEPTORS, useClass: SessionExpiredInterceptor, multi: true },
 

@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpBackend, HttpClient, HttpHeaders } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { MsalService } from '@azure/msal-angular';
 import { firstValueFrom } from 'rxjs';
 import { APP_ROLES, AppRole, AppUser } from '@models/user.model';
@@ -12,11 +13,32 @@ const LOGIN_SCOPES = environment.azure.protectedResourceScopes;
 const LOGOUT_NOTIFY_TIMEOUT_MS = 3000;
 const SESSION_ATTEMPTS = 5;
 const SESSION_RETRY_DELAY_MS = 2000;
+const CLIENT_JWT_STORAGE_KEY = 'digitalfix_client_jwt';
 // Si guardas claves propias en storage, agrégalas aquí para limpiarlas sin borrar otras cosas.
 const CUSTOM_STORAGE_KEYS: readonly string[] = [
-  // 'df_session',
-  // 'df_role',
+  CLIENT_JWT_STORAGE_KEY,
 ];
+
+export interface ClientJwtSession {
+  accessToken: string;
+  refreshToken?: string;
+  user: {
+    name: string;
+    email: string;
+  };
+}
+
+interface MonolithLoginResponse {
+  accessToken: string;
+  refreshToken?: string;
+  email?: string;
+  usuario?: {
+    nombreCompleto?: string;
+    nombre?: string;
+    email?: string;
+    rol?: string;
+  };
+}
 
 export const backendCaido = signal<boolean>(false);
 
@@ -24,6 +46,7 @@ export const backendCaido = signal<boolean>(false);
 export class AuthService {
   private readonly msalService = inject(MsalService, { optional: true });
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
   private readonly plainHttp = new HttpClient(inject(HttpBackend));
   private sessionRequest: Promise<void> | null = null;
   private forceNextTokenRefresh = false;
@@ -180,12 +203,97 @@ export class AuthService {
     });
   }
 
+  getClientSession(): ClientJwtSession | null {
+    if (typeof window === 'undefined') {
+      return null;
+    }
+    try {
+      const raw = localStorage.getItem(CLIENT_JWT_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as ClientJwtSession) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  getClientToken(): string | null {
+    return this.getClientSession()?.accessToken ?? null;
+  }
+
+  isClientAuthenticated(): boolean {
+    return !!this.getClientToken();
+  }
+
+  restoreClientSession(): boolean {
+    const session = this.getClientSession();
+    if (!session) {
+      return false;
+    }
+    this.currentUser.set({
+      name: session.user.name,
+      email: session.user.email,
+      role: 'CLIENTE',
+      assignedRole: 'CLIENTE',
+      scopes: [],
+    });
+    return true;
+  }
+
+  async loginClientWithJwt(email: string, password: string): Promise<void> {
+    const cleanEmail = email.trim();
+    const res = await firstValueFrom(
+      this.plainHttp.post<MonolithLoginResponse>(`${environment.bffUrl}/api/v1/auth/login`, {
+        email: cleanEmail,
+        password,
+      }),
+    );
+
+    const name = res.usuario?.nombreCompleto || res.usuario?.nombre || cleanEmail.split('@')[0] || 'Cliente';
+    const resolvedEmail = res.usuario?.email || res.email || cleanEmail;
+    const session: ClientJwtSession = {
+      accessToken: res.accessToken,
+      refreshToken: res.refreshToken,
+      user: { name, email: resolvedEmail },
+    };
+
+    localStorage.setItem(CLIENT_JWT_STORAGE_KEY, JSON.stringify(session));
+    this.currentUser.set({
+      name,
+      email: resolvedEmail,
+      role: 'CLIENTE',
+      assignedRole: 'CLIENTE',
+      scopes: [],
+    });
+  }
+
+  loginClientDemo(email = 'cliente@digitalfix.cl'): void {
+    const cleanEmail = email.trim() || 'cliente@digitalfix.cl';
+    const session: ClientJwtSession = {
+      accessToken: 'demo-client-jwt-token',
+      user: { name: 'Cliente DigitalFix', email: cleanEmail },
+    };
+    localStorage.setItem(CLIENT_JWT_STORAGE_KEY, JSON.stringify(session));
+    this.currentUser.set({
+      name: session.user.name,
+      email: session.user.email,
+      role: 'CLIENTE',
+      assignedRole: 'CLIENTE',
+      scopes: [],
+    });
+  }
+
   async logout(): Promise<void> {
+    const wasClientJwt = this.isClientAuthenticated() && !this.msalService?.instance.getActiveAccount();
     const msal = this.msalService?.instance;
     const account = msal?.getActiveAccount() ?? null;
     this.currentUser.set(null);
     this.sessionRequest = null;
     this.forceNextTokenRefresh = false;
+
+    if (wasClientJwt) {
+      this.limpiarAlmacenamiento();
+      await this.router.navigateByUrl('/', { replaceUrl: true });
+      return;
+    }
 
     await this.notifyBackendLogout();
     this.limpiarAlmacenamiento();

@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import {
   HttpErrorResponse,
   HttpEvent,
@@ -13,10 +14,11 @@ import { AuthService } from './auth.service';
 @Injectable()
 export class SessionExpiredInterceptor implements HttpInterceptor {
   private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
   private handlingSessionExpired = false;
 
   intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
-    if (req.url.includes('/api/v1/login/logout') || req.url.includes('/api/v1/login/me')) {
+    if (req.url.includes('/api/v1/login/logout') || req.url.includes('/api/v1/login/me') || req.url.includes('/api/v1/auth/')) {
       return next.handle(req);
     }
 
@@ -24,9 +26,10 @@ export class SessionExpiredInterceptor implements HttpInterceptor {
       catchError((err: unknown) => {
         if (err instanceof HttpErrorResponse && err.status === 401 && !this.handlingSessionExpired) {
           this.handlingSessionExpired = true;
+          const isClientJwt = this.authService.isClientAuthenticated();
           void this.authService
             .clearLocalSession()
-            .then(() => this.authService.login())
+            .then(() => (isClientJwt ? this.router.navigateByUrl('/', { replaceUrl: true }) : this.authService.login()))
             .finally(() => {
               this.handlingSessionExpired = false;
             });
