@@ -163,3 +163,50 @@
   .progreso-texto { font-size: 10px; }
   .agregar-repuesto .input-cantidad { flex: 1 1 84px; }
 }
+
+.two-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .two-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+.phone-group {
+  display: flex;
+  align-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.phone-prefix {
+  padding: 8px 10px;
+  background: #f1f5f9;
+  border-right: 1px solid #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.phone-input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  outline: none;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.field-error {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #dc2626;
+}

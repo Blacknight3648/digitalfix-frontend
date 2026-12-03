@@ -1,11 +1,16 @@
 import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Observable, Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import { AuthService } from '@contexts/auth/auth.service';
+import { environment } from '@config/environment';
+import { CHILE_REGIONES_FALLBACK } from '@data/chile-regiones.data';
 import { AppRole, APP_ROLE_LABEL, hasRoleAccess } from '@models/user.model';
-import { OrdenTrabajo, FiltroOrdenesTrabajo, ClienteResumen, CrearOrdenTrabajoPeticion, CuadrillaDisponible, RepuestoOrdenTrabajo } from '@remote/dto/orden-trabajo.dto';
+import { OrdenTrabajo, FiltroOrdenesTrabajo, ClienteResumen, CuadrillaDisponible, RepuestoOrdenTrabajo } from '@remote/dto/orden-trabajo.dto';
+import { Comuna, Region } from '@remote/dto/ubicacion.dto';
+import { formatearRut, rutValido } from '@utils/formato-chile';
 import { EstadoOrden, ETIQUETA_ESTADO_ORDEN, CLASE_CSS_ESTADO_ORDEN, FLUJO_ESTADOS_ORDEN, ETIQUETA_ACCION_SIGUIENTE_ORDEN } from '@models/orden-trabajo.model';
 import { PuertoOrdenesTrabajo } from '@remote/service/ordenes-trabajo/servicio-ordenes-trabajo.port';
 import { ServicioCatalogo } from '@remote/dto/catalogo-servicio.dto';
@@ -15,6 +20,7 @@ import { Repuesto } from '@remote/dto/repuesto.dto';
 import { Proveedor } from '@remote/dto/directorio.dto';
 import { ServicioRepuestos } from '@remote/service/catalogo/servicio-repuestos.service';
 import { ServicioProveedores } from '@remote/service/directorio/servicio-proveedores.service';
+import { ServicioUbicaciones } from '@remote/service/ubicaciones/servicio-ubicaciones.service';
 import { PaginadorComponent } from '@components/ui/paginador';
 import { NotificacionesService } from '@components/ui/notificaciones/notificaciones.service';
 import { ConfirmacionService } from '@components/ui/confirmacion/confirmacion.service';
@@ -28,10 +34,12 @@ import { ConfirmacionService } from '@components/ui/confirmacion/confirmacion.se
 })
 export class HomeComponent implements OnInit {
     private readonly authService = inject(AuthService);
+    private readonly http = inject(HttpClient);
     private readonly servicioOrdenes = inject(PuertoOrdenesTrabajo);
     private readonly catalogo = inject(ServicioCatalogoServicios);
     private readonly servicioRepuestos = inject(ServicioRepuestos);
     private readonly servicioProveedores = inject(ServicioProveedores);
+    private readonly servicioUbicaciones = inject(ServicioUbicaciones);
     private readonly notificaciones = inject(NotificacionesService);
     private readonly confirmacion = inject(ConfirmacionService);
     private readonly destroyRef = inject(DestroyRef);
@@ -83,9 +91,18 @@ export class HomeComponent implements OnInit {
     // Servicios activos del catálogo: lo único que se puede elegir al crear una orden.
     serviciosCatalogo: ServicioCatalogo[] = [];
 
-    // Formulario de nueva orden
+    regiones: Region[] = CHILE_REGIONES_FALLBACK.map(({ idRegion, nombre, numeroRomano }) => ({ idRegion, nombre, numeroRomano }));
+    comunas: Comuna[] = CHILE_REGIONES_FALLBACK.find((r) => r.idRegion === 13)?.comunas ?? [];
+
+    // Formulario de nueva orden (mismos datos de cliente que el portal web)
     formularioNuevaOrden = {
-        idCliente: null as number | null,
+        clienteNombre: '',
+        clienteRut: '',
+        clienteTelefonoDigitos: '',
+        clienteEmail: '',
+        idRegion: 13,
+        idComuna: 13101,
+        direccion: '',
         idServicio: null as number | null,
         observaciones: '',
     };
@@ -146,6 +163,7 @@ export class HomeComponent implements OnInit {
         this.cargarOrdenes();
         this.cargarClientes();
         this.cargarCatalogo();
+        this.cargarRegiones();
     }
 
     get usuarioActual() {
@@ -392,18 +410,70 @@ export class HomeComponent implements OnInit {
     }
 
     // Modal de Creación de Orden
+    get isRutNuevaOrdenValido(): boolean {
+        return rutValido(this.formularioNuevaOrden.clienteRut);
+    }
+
+    get isTelefonoNuevaOrdenValido(): boolean {
+        return this.formularioNuevaOrden.clienteTelefonoDigitos.replace(/\D/g, '').length === 8;
+    }
+
+    onRutNuevaOrdenInput(valor: string): void {
+        this.formularioNuevaOrden.clienteRut = formatearRut(valor);
+    }
+
+    onTelefonoNuevaOrdenInput(valor: string): void {
+        const d = valor.replace(/\D/g, '').slice(0, 8);
+        this.formularioNuevaOrden.clienteTelefonoDigitos = d.length > 4 ? `${d.slice(0, 4)} ${d.slice(4)}` : d;
+    }
+
+    cargarRegiones(): void {
+        this.servicioUbicaciones.listarRegiones().subscribe({
+            next: (regiones) => {
+                if (regiones.length > 0) {
+                    this.regiones = regiones;
+                    const rm = regiones.find((r) => r.idRegion === 13) ?? regiones[0];
+                    this.onRegionNuevaOrdenChange(rm.idRegion);
+                }
+            },
+            error: () => {
+                // Mantiene el catálogo nacional local
+            },
+        });
+    }
+
+    onRegionNuevaOrdenChange(idRegion: number | string): void {
+        this.formularioNuevaOrden.idRegion = Number(idRegion);
+        this.servicioUbicaciones.listarComunas(this.formularioNuevaOrden.idRegion).subscribe({
+            next: (comunas) => {
+                if (comunas.length > 0) {
+                    this.comunas = comunas;
+                    this.formularioNuevaOrden.idComuna = comunas[0].idComuna;
+                }
+            },
+            error: () => {
+                const local = CHILE_REGIONES_FALLBACK.find((r) => r.idRegion === this.formularioNuevaOrden.idRegion)?.comunas ?? [];
+                this.comunas = local;
+                this.formularioNuevaOrden.idComuna = local[0]?.idComuna ?? 13101;
+            },
+        });
+    }
+
     abrirModalCreacion(): void {
         this.modalCreacionAbierto = true;
         this.mensajeErrorCreacion = '';
-        if (this.clientesDisponibles.length > 0 && !this.formularioNuevaOrden.idCliente) {
-            this.formularioNuevaOrden.idCliente = this.clientesDisponibles[0].idCliente;
-        }
     }
 
     cerrarModalCreacion(): void {
         this.modalCreacionAbierto = false;
         this.formularioNuevaOrden = {
-            idCliente: this.clientesDisponibles[0]?.idCliente ?? null,
+            clienteNombre: '',
+            clienteRut: '',
+            clienteTelefonoDigitos: '',
+            clienteEmail: '',
+            idRegion: this.formularioNuevaOrden.idRegion,
+            idComuna: this.comunas[0]?.idComuna ?? this.formularioNuevaOrden.idComuna,
+            direccion: '',
             idServicio: null,
             observaciones: '',
         };
@@ -411,8 +481,24 @@ export class HomeComponent implements OnInit {
 
     guardarNuevaOrden(): void {
         this.mensajeErrorCreacion = '';
-        if (!this.formularioNuevaOrden.idCliente) {
-            this.mensajeErrorCreacion = 'Debes seleccionar un cliente válido.';
+        if (!this.formularioNuevaOrden.clienteNombre.trim()) {
+            this.mensajeErrorCreacion = 'Debes ingresar el nombre o razón social del cliente.';
+            return;
+        }
+        if (!this.isRutNuevaOrdenValido) {
+            this.mensajeErrorCreacion = 'Debes ingresar un RUT válido (ej: 12.345.678-9).';
+            return;
+        }
+        if (!this.isTelefonoNuevaOrdenValido) {
+            this.mensajeErrorCreacion = 'Debes ingresar los 8 dígitos del teléfono móvil.';
+            return;
+        }
+        if (!this.formularioNuevaOrden.clienteEmail.trim()) {
+            this.mensajeErrorCreacion = 'Debes ingresar el correo electrónico del cliente.';
+            return;
+        }
+        if (!this.formularioNuevaOrden.direccion.trim()) {
+            this.mensajeErrorCreacion = 'Debes ingresar la dirección de atención.';
             return;
         }
         if (!this.formularioNuevaOrden.idServicio) {
@@ -420,21 +506,43 @@ export class HomeComponent implements OnInit {
             return;
         }
 
+        const rawAddr = this.formularioNuevaOrden.direccion.trim();
+        const addrMatch = rawAddr.match(/^(.*?)\s+(\d+[A-Za-z0-9-]*)$/);
+        const calle = addrMatch ? addrMatch[1].trim() : rawAddr;
+        const numero = addrMatch ? addrMatch[2] : 'S/N';
+        const telefono = `+569${this.formularioNuevaOrden.clienteTelefonoDigitos.replace(/\D/g, '')}`;
+
         this.guardandoOrden = true;
-        const peticion: CrearOrdenTrabajoPeticion = {
-            idCliente: this.formularioNuevaOrden.idCliente,
-            observaciones: this.formularioNuevaOrden.observaciones.trim() || undefined,
-            // Sin precio: el backend cobra la tarifa vigente del servicio elegido.
-            servicios: [{ idServicio: this.formularioNuevaOrden.idServicio }],
+        const payload = {
+            codigoPedido: `EMP-${Date.now().toString().slice(-6)}`,
+            cliente: {
+                rut: this.formularioNuevaOrden.clienteRut.trim(),
+                nombre: this.formularioNuevaOrden.clienteNombre.trim(),
+                telefono,
+                email: this.formularioNuevaOrden.clienteEmail.trim(),
+            },
+            direccion: {
+                idComuna: Number(this.formularioNuevaOrden.idComuna),
+                calle,
+                numero,
+                detalle: null,
+                referencia: null,
+                codigoPostal: null,
+            },
+            servicios: [this.formularioNuevaOrden.idServicio],
+            repuestos: [],
+            horarioPreferido: null,
+            notas: this.formularioNuevaOrden.observaciones.trim() || null,
         };
 
-        this.servicioOrdenes.crear(peticion).subscribe({
+        this.http.post<{ idOrdenTrabajo?: number }>(`${environment.bffUrl}/api/v1/public/ordenes-trabajo`, payload).subscribe({
             next: (creada) => {
                 // Las más recientes van primero: la nueva queda al inicio de la página 1.
                 this.filtroEstado = '';
                 this.pagina = 1;
                 this.cargarOrdenes();
-                this.notificaciones.exito(`Orden #${creada.idOrdenTrabajo} creada.`);
+                this.cargarClientes();
+                this.notificaciones.exito(`Orden #${creada?.idOrdenTrabajo ?? ''} creada.`);
                 this.guardandoOrden = false;
                 this.cerrarModalCreacion();
             },

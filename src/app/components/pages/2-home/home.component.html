@@ -184,13 +184,69 @@
 
       <form (ngSubmit)="guardarNuevaOrden()" class="modal-body-form">
         <div class="form-field">
-          <label for="clienteSelect">Cliente solicitante *</label>
-          <select id="clienteSelect" [(ngModel)]="formularioNuevaOrden.idCliente" name="idCliente" required>
-            <option [ngValue]="null" disabled>Selecciona un cliente...</option>
-            @for (cli of clientesDisponibles; track cli.idCliente) {
-              <option [ngValue]="cli.idCliente">{{ cli.nombreCompleto }} ({{ cli.rut }})</option>
+          <label for="clienteNombreInput">Nombre o Razón Social *</label>
+          <input id="clienteNombreInput" name="clienteNombre" type="text" [(ngModel)]="formularioNuevaOrden.clienteNombre"
+            placeholder="Ej: Juan Pérez o Empresa SpA" required />
+        </div>
+
+        <div class="two-cols">
+          <div class="form-field">
+            <label for="clienteRutInput">RUT *</label>
+            <input id="clienteRutInput" name="clienteRut" type="text"
+              [ngModel]="formularioNuevaOrden.clienteRut"
+              (ngModelChange)="onRutNuevaOrdenInput($event)"
+              placeholder="12.345.678-9" maxlength="12" required />
+            @if (formularioNuevaOrden.clienteRut && !isRutNuevaOrdenValido) {
+              <span class="field-error">Ingresa un RUT válido (ej: 12.345.678-9)</span>
             }
-          </select>
+          </div>
+
+          <div class="form-field">
+            <label for="clienteTelefonoInput">Teléfono móvil *</label>
+            <div class="phone-group">
+              <span class="phone-prefix">+56 9</span>
+              <input id="clienteTelefonoInput" name="clienteTelefonoDigitos" type="tel" inputmode="numeric"
+                [ngModel]="formularioNuevaOrden.clienteTelefonoDigitos"
+                (ngModelChange)="onTelefonoNuevaOrdenInput($event)"
+                placeholder="1234 5678" maxlength="9" class="phone-input" required />
+            </div>
+            @if (formularioNuevaOrden.clienteTelefonoDigitos && !isTelefonoNuevaOrdenValido) {
+              <span class="field-error">Ingresa los 8 dígitos de tu celular</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="clienteEmailInput">Correo electrónico *</label>
+          <input id="clienteEmailInput" name="clienteEmail" type="email" [(ngModel)]="formularioNuevaOrden.clienteEmail"
+            placeholder="correo@cliente.cl" required />
+        </div>
+
+        <div class="two-cols">
+          <div class="form-field">
+            <label for="clienteRegionSelect">Región *</label>
+            <select id="clienteRegionSelect" name="idRegion" [ngModel]="formularioNuevaOrden.idRegion"
+              (ngModelChange)="onRegionNuevaOrdenChange($event)" required>
+              @for (r of regiones; track r.idRegion) {
+                <option [ngValue]="r.idRegion">{{ r.numeroRomano }} · {{ r.nombre }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="clienteComunaSelect">Comuna *</label>
+            <select id="clienteComunaSelect" name="idComuna" [(ngModel)]="formularioNuevaOrden.idComuna" required>
+              @for (c of comunas; track c.idComuna) {
+                <option [ngValue]="c.idComuna">{{ c.nombre }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="clienteDireccionInput">Dirección de atención *</label>
+          <input id="clienteDireccionInput" name="direccion" type="text" [(ngModel)]="formularioNuevaOrden.direccion"
+            placeholder="Calle, número y depto/oficina" required />
         </div>
 
         <div class="form-field">
@@ -217,7 +273,7 @@
         <div class="modal-actions">
           <button type="button" class="btn-secondary" (click)="cerrarModalCreacion()">Cancelar</button>
           <button type="submit" class="btn-primary"
-            [disabled]="guardandoOrden || !formularioNuevaOrden.idCliente || !formularioNuevaOrden.idServicio">
+            [disabled]="guardandoOrden || !formularioNuevaOrden.clienteNombre.trim() || !isRutNuevaOrdenValido || !isTelefonoNuevaOrdenValido || !formularioNuevaOrden.clienteEmail.trim() || !formularioNuevaOrden.direccion.trim() || !formularioNuevaOrden.idServicio">
             {{ guardandoOrden ? 'Creando orden...' : 'Crear orden' }}
           </button>
         </div>
