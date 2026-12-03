@@ -26,6 +26,9 @@ export interface ClienteResumen {
     idCliente: number;
     rut: string;
     nombreCompleto: string;
+    email?: string;
+    telefono?: string;
+    direccion?: string;
 }
 
 export interface CuadrillaResumen {
@@ -98,7 +101,10 @@ export interface CrearOrdenTrabajoPeticion {
 }
 
 export interface ActualizarObservacionesPeticion {
-    observaciones: string;
+    observaciones?: string;
+    emailCliente?: string;
+    direccionTexto?: string;
+    idComuna?: number;
 }
 
 export interface CambioEstadoPeticion {

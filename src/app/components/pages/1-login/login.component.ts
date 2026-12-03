@@ -56,8 +56,9 @@ export class LoginComponent implements OnInit {
 
     ngOnInit(): void {
         if (this.authService.restoreClientSession()) {
+            const target = this.authService.currentUser()?.role === 'TECNICO' ? '/tecnico' : '/';
             this.router
-                .navigateByUrl('/', { replaceUrl: true })
+                .navigateByUrl(target, { replaceUrl: true })
                 .finally(() => ocultarPantallaCarga());
             return;
         }
@@ -134,11 +135,32 @@ export class LoginComponent implements OnInit {
 
     onSubmit(): void {
         if (!this.email.trim()) {
-            this.errorMessage = 'Ingresa tu correo electrónico institucional.';
+            this.errorMessage = 'Ingresa tu correo electrónico.';
             return;
         }
 
-        // Las credenciales de colaboradores las valida Microsoft Entra ID.
+        if (this.password) {
+            this.errorMessage = '';
+            this.isRedirecting = true;
+            this.authService
+                .loginTechnicianWithJwt(this.email, this.password)
+                .then(() =>
+                    this.router
+                        .navigateByUrl('/tecnico', { replaceUrl: true })
+                        .finally(() => ocultarPantallaCarga()),
+                )
+                .catch((err: { error?: { message?: string }; status?: number }) => {
+                    this.isRedirecting = false;
+                    this.errorMessage =
+                        err?.error?.message ||
+                        (err?.status === 401 || err?.status === 403
+                            ? 'Correo o contraseña incorrectos.'
+                            : 'No se pudo iniciar sesión como técnico.');
+                });
+            return;
+        }
+
+        // Sin contraseña: flujo corporativo con Microsoft Entra ID.
         this.startLogin(this.email.trim());
     }
 

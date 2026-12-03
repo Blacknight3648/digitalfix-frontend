@@ -20,6 +20,16 @@ export const routes: Routes = [
     },
     { path: 'login', component: LoginComponent },
     {
+        path: 'establecer-clave',
+        loadComponent: () => import('@components/pages/1-login/establecer-clave.component').then((m) => m.EstablecerClaveComponent),
+        data: { title: 'Configurar contraseña' },
+    },
+    {
+        path: 'seguimiento/:token',
+        loadComponent: () => import('@components/pages/16-seguimiento/seguimiento-orden.component').then((m) => m.SeguimientoOrdenComponent),
+        data: { title: 'Seguimiento de Orden' },
+    },
+    {
         path: '',
         component: MainLayoutComponent,
         canActivate: [authGuard],
@@ -38,6 +48,12 @@ export const routes: Routes = [
                 data: { title: 'Órdenes de trabajo', roles: ['ADMIN', 'SUPERVISOR', 'CLIENTE'] },
             },
             {
+                path: 'tecnico',
+                loadComponent: () => import('@components/pages/15-portal-tecnico/portal-tecnico.component').then((m) => m.PortalTecnicoComponent),
+                canActivate: [roleGuard],
+                data: { title: 'Portal Técnico', roles: ['TECNICO'] },
+            },
+            {
                 path: 'cuadrillas',
                 loadComponent: () => import('@components/pages/13-cuadrillas/cuadrillas.component').then((m) => m.CuadrillasComponent),
                 canActivate: [roleGuard],
@@ -47,7 +63,7 @@ export const routes: Routes = [
                 path: 'catalog',
                 loadComponent: () => import('@components/pages/3-catalogo/catalogo.component').then((m) => m.CatalogoComponent),
                 canActivate: [roleGuard],
-                data: { title: 'Catálogo técnico', roles: ['ADMIN', 'SUPERVISOR'] },
+                data: { title: 'Catálogo técnico', roles: ['ADMIN', 'SUPERVISOR', 'TECNICO'] },
             },
             {
                 path: 'reports',

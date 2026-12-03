@@ -1,6 +1,7 @@
-import { mergeApplicationConfig } from '@angular/core';
+import { Injectable, inject, mergeApplicationConfig } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { HTTP_INTERCEPTORS } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, HttpEvent, HttpHandler, HttpRequest } from '@angular/common/http';
+import { Observable } from 'rxjs';
 import {
   MSAL_INSTANCE,
   MSAL_INTERCEPTOR_CONFIG,
@@ -12,9 +13,22 @@ import {
 import { appConfig } from './app/app.config';
 import { msalInstanceFactory, msalInterceptorConfigFactory } from '@contexts/auth/msal.config';
 import { AUTH_REDIRECT_ERROR, prepareAuth } from '@contexts/auth/auth-startup';
+import { AuthService } from '@contexts/auth/auth.service';
 import { ClientJwtInterceptor } from '@contexts/auth/client-jwt.interceptor';
 import { SessionExpiredInterceptor } from '@contexts/auth/session-expired.interceptor';
 import { App } from './app/app';
+
+@Injectable()
+class LocalJwtAwareMsalInterceptor extends MsalInterceptor {
+  private readonly localAuthService = inject(AuthService);
+
+  override intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
+    if (this.localAuthService.getClientToken()) {
+      return next.handle(req);
+    }
+    return super.intercept(req, next);
+  }
+}
 
 /**
  * EL ARRANQUE DE LA APLICACIÓN (Bootstrap)
@@ -68,7 +82,7 @@ function startApp(): void {
             // Activa los interceptores HTTP: ClientJwtInterceptor adjunta el Bearer token
             // de clientes JWT, MSAL el de Microsoft y SessionExpiredInterceptor maneja 401.
             { provide: HTTP_INTERCEPTORS, useClass: ClientJwtInterceptor, multi: true },
-            { provide: HTTP_INTERCEPTORS, useClass: MsalInterceptor, multi: true },
+            { provide: HTTP_INTERCEPTORS, useClass: LocalJwtAwareMsalInterceptor, multi: true },
             { provide: HTTP_INTERCEPTORS, useClass: SessionExpiredInterceptor, multi: true },
 
             MsalService,

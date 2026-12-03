@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { API_URL } from '../api';
 import { Pagina } from '../../dto/pagina.dto';
-import { OrdenTrabajo, FiltroOrdenesTrabajo, CrearOrdenTrabajoPeticion, ActualizarObservacionesPeticion, CambioEstadoPeticion, AsignarCuadrillaPeticion, AsignarTecnicoPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
+import { OrdenTrabajo, FiltroOrdenesTrabajo, CrearOrdenTrabajoPeticion, CrearDetalleServicioPeticion, ActualizarObservacionesPeticion, CambioEstadoPeticion, AsignarCuadrillaPeticion, AsignarTecnicoPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
 import { EstadoOrden } from '@models/orden-trabajo.model';
 import { PuertoOrdenesTrabajo } from './servicio-ordenes-trabajo.port';
 import { ORDENES_DEMO_RESPALDO } from '@data/ordenes-demo.data';
@@ -142,6 +142,24 @@ export class ServicioOrdenesTrabajo implements PuertoOrdenesTrabajo {
     }
 
     /**
+     * Agrega un servicio técnico del catálogo a la orden.
+     */
+    agregarServicio(id: number, peticion: CrearDetalleServicioPeticion): Observable<OrdenTrabajo> {
+        return this.http.post<OrdenTrabajo>(`${this.rutaOrdenes}/${id}/servicios`, peticion).pipe(
+            map((orden) => this.normalizarOrden(orden))
+        );
+    }
+
+    /**
+     * Quita un servicio técnico de la orden.
+     */
+    quitarServicio(id: number, idDetalleServicio: number): Observable<OrdenTrabajo> {
+        return this.http.delete<OrdenTrabajo>(`${this.rutaOrdenes}/${id}/servicios/${idDetalleServicio}`).pipe(
+            map((orden) => this.normalizarOrden(orden))
+        );
+    }
+
+    /**
      * Agrega un repuesto del catálogo a la orden (descuenta stock si la orden ya está asignada).
      */
     agregarRepuesto(id: number, peticion: AgregarRepuestoPeticion): Observable<OrdenTrabajo> {
@@ -167,10 +185,19 @@ export class ServicioOrdenesTrabajo implements PuertoOrdenesTrabajo {
     }
 
     /**
-     * Elimina una orden de trabajo (solo si está en CREADA).
+     * Elimina una orden de trabajo (solo si está en CREADA o CANCELADA).
      */
     eliminar(id: number): Observable<void> {
         return this.http.delete<void>(`${this.rutaOrdenes}/${id}`);
+    }
+
+    /**
+     * Reenvía el correo de confirmación de orden (y opcionalmente actualiza el correo del cliente).
+     */
+    reenviarConfirmacion(id: number, email?: string): Observable<OrdenTrabajo> {
+        return this.http.post<OrdenTrabajo>(`${this.rutaOrdenes}/${id}/reenviar-confirmacion`, email ? { email } : {}).pipe(
+            map((orden) => this.normalizarOrden(orden))
+        );
     }
 
     /**
@@ -219,6 +246,9 @@ export class ServicioOrdenesTrabajo implements PuertoOrdenesTrabajo {
                 idCliente: Number(orden.cliente?.idCliente ?? 0),
                 rut: orden.cliente?.rut ?? '',
                 nombreCompleto: orden.cliente?.nombreCompleto ?? 'Cliente general',
+                email: orden.cliente?.email ?? undefined,
+                telefono: orden.cliente?.telefono ?? undefined,
+                direccion: orden.cliente?.direccion ?? undefined,
             },
             cuadrilla: orden.cuadrilla ? {
                 idCuadrilla: Number(orden.cuadrilla.idCuadrilla),

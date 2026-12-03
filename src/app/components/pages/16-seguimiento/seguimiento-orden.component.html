@@ -1,0 +1,119 @@
+<div class="track-page">
+  <header class="track-header">
+    <div class="brand">
+      <strong>DigitalFix</strong>
+      <span>Seguimiento de Orden</span>
+    </div>
+    <a routerLink="/" class="btn-outline">Ir al Portal Cliente</a>
+  </header>
+
+  <main class="track-main">
+    @if (cargando()) {
+      <section class="card center-box">
+        <p>Cargando estado de tu orden...</p>
+      </section>
+    } @else if (error()) {
+      <section class="card center-box">
+        <h2>Enlace no disponible</h2>
+        <p>{{ error() }}</p>
+        <a routerLink="/" class="btn-primary">Volver al Portal DigitalFix</a>
+      </section>
+    } @else if (orden(); as ot) {
+      <section class="card">
+        <div class="top-row">
+          <div class="title-group">
+            <h1>Orden #{{ ot.idOrdenTrabajo }}</h1>
+            <span class="status-pill">{{ ot.estadoEtiqueta }}</span>
+          </div>
+          <span class="live-pill" [class.active]="enVivo()">
+            {{ enVivo() ? '● En vivo' : 'Actualizado' }}
+          </span>
+        </div>
+
+        <ol class="stepper">
+          @for (h of ot.hitos; track h.estado) {
+            <li [class.done]="h.completado" [class.current]="h.actual">
+              <span class="dot"></span>
+              <span class="label">{{ h.etiqueta }}</span>
+            </li>
+          }
+        </ol>
+
+        <div class="summary-grid">
+          <div class="summary-cell">
+            <span class="cell-label">Cliente</span>
+            <strong>{{ ot.clienteNombre || 'Cliente' }}</strong>
+            @if (ot.clienteRut) {
+              <span class="cell-sub">{{ ot.clienteRut }}</span>
+            }
+            @if (ot.clienteEmail) {
+              <span class="cell-sub">{{ ot.clienteEmail }}</span>
+            }
+            @if (ot.clienteTelefono) {
+              <span class="cell-sub">{{ ot.clienteTelefono }}</span>
+            }
+            @if (ot.direccion) {
+              <span class="cell-sub">{{ ot.direccion }}</span>
+            }
+          </div>
+
+          <div class="summary-cell">
+            <span class="cell-label">Cuadrilla</span>
+            <strong>{{ ot.cuadrilla || 'Sin cuadrilla' }}</strong>
+            <span class="cell-sub">Estado: {{ ot.cuadrillaEstado || '—' }}</span>
+          </div>
+
+          <div class="summary-cell">
+            <span class="cell-label">Ingreso</span>
+            <strong>{{ ot.fechaIngreso | date:'d MMMM y, HH:mm' }}</strong>
+          </div>
+
+          <div class="summary-cell">
+            <span class="cell-label">Total mano de obra</span>
+            <strong>${{ ot.totalManoObra | number:'1.0-0':'es-CL' }} CLP</strong>
+          </div>
+        </div>
+
+        @if (aviso()) {
+          <div class="notice-box">{{ aviso() }}</div>
+        }
+
+        @if (editando()) {
+          <form class="edit-form" (ngSubmit)="guardarContacto()">
+            <div class="two-cols">
+              <div>
+                <label>Correo electrónico</label>
+                <input type="email" name="email" [(ngModel)]="emailContacto" placeholder="correo@cliente.cl" />
+              </div>
+              <div>
+                <label>Teléfono</label>
+                <input type="tel" name="telefono" [(ngModel)]="telefonoContacto" placeholder="+56912345678" />
+              </div>
+            </div>
+            <div>
+              <label>Dirección de atención</label>
+              <input type="text" name="direccion" [(ngModel)]="direccionContacto" placeholder="Calle y número" />
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn-outline" (click)="editando.set(false)">Cerrar</button>
+              <button type="submit" class="btn-primary" [disabled]="procesando()">
+                {{ procesando() ? 'Guardando...' : 'Guardar cambios' }}
+              </button>
+            </div>
+          </form>
+        }
+
+        @if (puedeEditarOCancelar()) {
+          <div class="action-row">
+            <button type="button" class="btn-outline" [disabled]="procesando()" (click)="abrirEdicion()">
+              {{ editando() ? 'Ocultar edición' : 'Editar contacto / dirección' }}
+            </button>
+            <button type="button" class="btn-danger" [disabled]="procesando()" (click)="cancelarOrden()">
+              Cancelar orden
+            </button>
+          </div>
+        }
+      </section>
+    }
+  </main>
+</div>

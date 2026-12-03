@@ -1,0 +1,316 @@
+<div class="tec-portal">
+  <header class="tec-header">
+    <div>
+      <h1>Portal Operativo de Técnicos</h1>
+      <p>Gestiona tus órdenes activas, cierra atenciones, agenda trabajos derivados y solicita repuestos (precios con IVA incluido).</p>
+    </div>
+
+    <div class="tec-tabs">
+      <button type="button" class="tab-btn" [class.active]="vista() === 'ordenes'" (click)="vista.set('ordenes')">
+        1. Órdenes ({{ ordenesVisibles().length }})
+      </button>
+      <button type="button" class="tab-btn" [class.active]="vista() === 'atencion'" (click)="vista.set('atencion')">
+        2. Atención Activa
+      </button>
+      <button type="button" class="tab-btn" [class.active]="vista() === 'repuestos'" (click)="vista.set('repuestos')">
+        3. Repuestos (Reposición / Reserva)
+      </button>
+      <button type="button" class="tab-btn" [class.active]="vista() === 'catalogo'" (click)="vista.set('catalogo')">
+        4. Catálogo Técnico (IVA incl.)
+      </button>
+    </div>
+  </header>
+
+  <!-- VISTA 1: ÓRDENES DE TRABAJO (Historial a la izquierda, Activas primero) -->
+  @if (vista() === 'ordenes') {
+    <section class="card">
+      <div class="orders-toolbar">
+        <div class="sub-tabs">
+          <button
+            type="button"
+            class="sub-btn"
+            [class.active]="subVistaOrdenes() === 'historial'"
+            (click)="subVistaOrdenes.set('historial')"
+          >
+            Historial
+          </button>
+          <button
+            type="button"
+            class="sub-btn"
+            [class.active]="subVistaOrdenes() === 'activas'"
+            (click)="subVistaOrdenes.set('activas')"
+          >
+            OTs Activas
+          </button>
+        </div>
+
+        <input
+          type="search"
+          [ngModel]="filtroTexto()"
+          (ngModelChange)="filtroTexto.set($event)"
+          placeholder="Buscar por cliente, RUN o N° de OT..."
+          class="search-input"
+        />
+      </div>
+
+      <div class="orders-list">
+        @for (ot of ordenesFiltradas(); track ot.idOrdenTrabajo) {
+          <article class="order-row">
+            <div>
+              <div class="order-top">
+                <strong class="ot-num">OT #{{ ot.idOrdenTrabajo }}</strong>
+                <span class="status-pill">{{ ot.estado }}</span>
+              </div>
+              <div class="ot-client">{{ ot.cliente.nombreCompleto }} · {{ ot.cliente.rut }}</div>
+              <div class="ot-obs">{{ ot.observaciones || 'Sin observaciones' }}</div>
+            </div>
+
+            <div class="order-actions">
+              <div class="ot-price">${{ conIva(ot.totalManoObra) | number:'1.0-0':'es-CL' }} <small>IVA incl.</small></div>
+              @if (puedeTomarTrabajo(ot)) {
+                <button type="button" class="btn-secondary" (click)="tomarTrabajo(ot)" [disabled]="procesando()">
+                  Tomar trabajo
+                </button>
+              } @else if (puedeIniciarAtencion(ot)) {
+                <button type="button" class="btn-primary" (click)="iniciarAtencion(ot)" [disabled]="procesando()">
+                  {{ ot.estado === 'EN_EJECUCION' ? 'Abrir atención' : 'Iniciar atención' }}
+                </button>
+              } @else {
+                <span class="status-pill">De otra cuadrilla</span>
+              }
+            </div>
+          </article>
+        } @empty {
+          <p class="empty-text">No se encontraron órdenes con este filtro.</p>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- VISTA 2: ATENCIÓN ACTIVA -->
+  @if (vista() === 'atencion') {
+    @if (!ordenActiva()) {
+      <section class="card empty-box">
+        <p>No tienes una atención activa seleccionada. Inicia una desde la vista de Órdenes.</p>
+        <button type="button" class="btn-primary" (click)="vista.set('ordenes')">Ir a Órdenes</button>
+      </section>
+    } @else {
+      @let ot = ordenActiva()!;
+      <div class="atencion-grid">
+        <section class="card">
+          <div class="card-head">
+            <h2>Atención Activa · OT #{{ ot.idOrdenTrabajo }}</h2>
+            <span class="status-pill">{{ ot.estado }}</span>
+          </div>
+
+          <div class="info-box">
+            <div><strong>Cliente:</strong> {{ ot.cliente.nombreCompleto }} ({{ ot.cliente.rut }})</div>
+            <div><strong>Mano de obra (IVA incl.):</strong> ${{ conIva(ot.totalManoObra) | number:'1.0-0':'es-CL' }}</div>
+          </div>
+
+          <div class="two-cols">
+            <div>
+              <label class="field-label">Correo cliente (notificación) *</label>
+              <input type="email" [(ngModel)]="clienteCorreoNotif" placeholder="correo@cliente.cl" class="field-input" />
+            </div>
+            <div>
+              <label class="field-label">Teléfono cliente</label>
+              <input type="tel" [(ngModel)]="clienteTelefonoNotif" class="field-input" />
+            </div>
+          </div>
+
+          <label class="field-label">Observaciones de cierre</label>
+          <textarea rows="3" [(ngModel)]="observacionesCierre" class="field-input"
+            placeholder="Detalle técnico del trabajo realizado..."></textarea>
+
+          @if (reposiciones().length > 0) {
+            <div class="diff-box">
+              <strong>Reposición a facturar al cierre (IVA incl.):</strong>
+              <span>${{ totalReposicionConIva() | number:'1.0-0':'es-CL' }}</span>
+            </div>
+          }
+
+          <button type="button" class="btn-primary" (click)="cerrarAtencion()" [disabled]="procesando()">
+            {{ procesando() ? 'Cerrando...' : 'Cerrar atención y facturar diferencia' }}
+          </button>
+        </section>
+
+        <!-- SOLICITUD DERIVADA / FUTURA -->
+        <section class="card">
+          <div class="card-head">
+            <h2>Agendar Trabajo Derivado</h2>
+          </div>
+          <p class="sub-desc">Si el cliente solicita otro trabajo para los próximos días, créalo aquí con sus datos ya cargados.</p>
+
+          <label class="field-label">Servicio a agendar *</label>
+          <select [(ngModel)]="derivadaIdServicio" class="field-input">
+            @for (s of servicios(); track s.idServicio) {
+              <option [ngValue]="s.idServicio">{{ s.nombre }} · ${{ conIva(s.tarifa) | number:'1.0-0':'es-CL' }} (IVA incl.)</option>
+            }
+          </select>
+
+          <label class="field-label">Fecha estimada *</label>
+          <input type="date" [(ngModel)]="derivadaFecha" class="field-input" />
+
+          <label class="field-label">Detalle para el cliente</label>
+          <textarea rows="2" [(ngModel)]="derivadaNotas" class="field-input"
+            placeholder="Ej: Mantención preventiva programada tras revisión inicial..."></textarea>
+
+          <button type="button" class="btn-secondary" (click)="crearSolicitudDerivada()" [disabled]="procesando()">
+            Agendar y enviar correo al cliente
+          </button>
+        </section>
+      </div>
+    }
+  }
+
+  <!-- VISTA 3: SOLICITAR REPUESTOS (REPOSICIÓN VS RESERVA) -->
+  @if (vista() === 'repuestos') {
+    @let otSel = ordenRepuestosSeleccionada();
+
+    @if (!otSel) {
+      <section class="card warn-box">
+        <div>
+          <strong>Sin OT en ejecución</strong>
+          <p class="sub-desc">
+            Los repuestos solicitados por técnicos siempre deben estar enlazados a una OT en ejecución (centro de costos de la atención).
+            Inicia una atención desde la pestaña de Órdenes para habilitar reposiciones y reservas.
+          </p>
+        </div>
+        <button type="button" class="btn-primary" (click)="vista.set('ordenes')">Ir a Órdenes</button>
+      </section>
+    } @else {
+      <section class="card ot-link-bar">
+        <div>
+          <span class="sub-desc">OT en ejecución enlazada (centro de costos)</span>
+          <div class="ot-link-title">
+            <strong>OT #{{ otSel.idOrdenTrabajo }}</strong> · {{ otSel.cliente.nombreCompleto || 'Cliente sin nombre' }} ({{ otSel.cliente.rut }})
+          </div>
+        </div>
+        @if (ordenesEnEjecucion().length > 1) {
+          <select
+            class="field-input ot-select"
+            [ngModel]="otSel.idOrdenTrabajo"
+            (ngModelChange)="seleccionarOtRepuestos($event)"
+          >
+            @for (o of ordenesEnEjecucion(); track o.idOrdenTrabajo) {
+              <option [ngValue]="o.idOrdenTrabajo">OT #{{ o.idOrdenTrabajo }} · {{ o.cliente.nombreCompleto }}</option>
+            }
+          </select>
+        }
+      </section>
+    }
+
+    <div class="atencion-grid">
+      <section class="card">
+        <h2>Repuestos Disponibles (IVA incluido)</h2>
+        <div class="parts-list">
+          @for (r of repuestos(); track r.idRepuesto) {
+            <div class="part-row">
+              <div>
+                <strong>{{ r.nombre }}</strong>
+                <div class="sub-desc">{{ r.codigo }} · Stock: {{ r.stockDisponible }} · <strong>${{ conIva(r.precioUnitario) | number:'1.0-0':'es-CL' }}</strong> (IVA incl.)</div>
+              </div>
+              <div class="part-btns">
+                <button type="button" class="btn-secondary" (click)="agregarReposicion(r)" [disabled]="!otSel || r.stockDisponible <= 0">Reposición</button>
+                <button type="button" class="btn-primary" (click)="agregarReserva(r)" [disabled]="!otSel">Reserva futura</button>
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Resumen de Reposición y Reserva</h2>
+
+        <div class="summary-block">
+          <div class="summary-head">
+            <strong>Reposición (atención actual):</strong>
+            <span>${{ totalReposicionConIva() | number:'1.0-0':'es-CL' }} IVA incl. ({{ reposiciones().length }} ítems)</span>
+          </div>
+          @if (reposiciones().length > 0) {
+            <div class="cart-list">
+              @for (item of reposiciones(); track item.repuesto.idRepuesto) {
+                <div class="cart-item">
+                  <div class="cart-info">
+                    <strong>{{ item.repuesto.nombre }}</strong>
+                    <span class="sub-desc">${{ item.precioConIva | number:'1.0-0':'es-CL' }} c/u · Subtotal: ${{ (item.precioConIva * item.cantidad) | number:'1.0-0':'es-CL' }}</span>
+                  </div>
+                  <div class="qty-controls">
+                    <button type="button" class="qty-btn" (click)="cambiarCantidadReposicion(item.repuesto.idRepuesto, -1)" aria-label="Disminuir">−</button>
+                    <span class="qty-val">{{ item.cantidad }}</span>
+                    <button type="button" class="qty-btn" (click)="cambiarCantidadReposicion(item.repuesto.idRepuesto, 1)" aria-label="Aumentar">+</button>
+                    <button type="button" class="btn-remove" (click)="quitarReposicion(item.repuesto.idRepuesto)">Quitar</button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="summary-block">
+          <div class="summary-head">
+            <strong>Reserva (presupuesto futura atención):</strong>
+            <span>${{ totalReservaConIva() | number:'1.0-0':'es-CL' }} IVA incl. ({{ reservas().length }} ítems)</span>
+          </div>
+          @if (reservas().length > 0) {
+            <div class="cart-list">
+              @for (item of reservas(); track item.repuesto.idRepuesto) {
+                <div class="cart-item">
+                  <div class="cart-info">
+                    <strong>{{ item.repuesto.nombre }}</strong>
+                    <span class="sub-desc">${{ item.precioConIva | number:'1.0-0':'es-CL' }} c/u · Subtotal: ${{ (item.precioConIva * item.cantidad) | number:'1.0-0':'es-CL' }}</span>
+                  </div>
+                  <div class="qty-controls">
+                    <button type="button" class="qty-btn" (click)="cambiarCantidadReserva(item.repuesto.idRepuesto, -1)" aria-label="Disminuir">−</button>
+                    <span class="qty-val">{{ item.cantidad }}</span>
+                    <button type="button" class="qty-btn" (click)="cambiarCantidadReserva(item.repuesto.idRepuesto, 1)" aria-label="Aumentar">+</button>
+                    <button type="button" class="btn-remove" (click)="quitarReserva(item.repuesto.idRepuesto)">Quitar</button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        @if (!otSel?.cliente?.nombreCompleto?.trim()) {
+          <label class="field-label">Nombre del cliente *</label>
+          <input type="text" [(ngModel)]="clienteNombreNotif" placeholder="Nombre completo o razón social" class="field-input" />
+        }
+
+        <label class="field-label">Correo del cliente para presupuesto de reserva *</label>
+        <input type="email" [(ngModel)]="clienteCorreoNotif" placeholder="correo@cliente.cl" class="field-input" />
+
+        <button type="button" class="btn-primary" (click)="enviarPresupuestoReserva()" [disabled]="procesando() || !otSel || reservas().length === 0">
+          Enviar presupuesto con IVA al cliente
+        </button>
+      </section>
+    </div>
+  }
+
+  <!-- VISTA 4: CATÁLOGO TÉCNICO (IVA INCLUIDO) -->
+  @if (vista() === 'catalogo') {
+    <section class="card">
+      <h2>Catálogo Técnico de Servicios y Repuestos (Precios con IVA 19% incluido)</h2>
+      <div class="catalog-grid">
+        @for (s of servicios(); track s.idServicio) {
+          <article class="cat-card">
+            <span class="cat-badge">Servicio</span>
+            <h3>{{ s.nombre }}</h3>
+            <p>{{ s.descripcion || s.codigo }}</p>
+            <strong>${{ conIva(s.tarifa) | number:'1.0-0':'es-CL' }} IVA incl.</strong>
+          </article>
+        }
+        @for (r of repuestos(); track r.idRepuesto) {
+          <article class="cat-card">
+            <span class="cat-badge part">Repuesto</span>
+            <h3>{{ r.nombre }}</h3>
+            <p>Stock disponible: {{ r.stockDisponible }} {{ r.unidadMedida }}</p>
+            <strong>${{ conIva(r.precioUnitario) | number:'1.0-0':'es-CL' }} IVA incl.</strong>
+          </article>
+        }
+      </div>
+    </section>
+  }
+</div>
+

@@ -1,15 +1,16 @@
 // Roles del caso DigitalFix (sección 2 del enunciado) + SUPERADMIN, el equipo a
 // cargo de la plataforma. Mismos códigos que la tabla ROLES de ms-user.
-export type AppRole = 'SUPERADMIN' | 'ADMIN' | 'SUPERVISOR' | 'CLIENTE' | 'AUDITOR';
+export type AppRole = 'SUPERADMIN' | 'ADMIN' | 'SUPERVISOR' | 'TECNICO' | 'CLIENTE' | 'AUDITOR';
 
 // Orden de prioridad: si el backend devuelve varios roles, la UI usa el primero
 // de esta lista que tenga el usuario.
-export const APP_ROLES: AppRole[] = ['SUPERADMIN', 'ADMIN', 'SUPERVISOR', 'AUDITOR', 'CLIENTE'];
+export const APP_ROLES: AppRole[] = ['SUPERADMIN', 'ADMIN', 'SUPERVISOR', 'TECNICO', 'AUDITOR', 'CLIENTE'];
 
 export const APP_ROLE_LABEL: Record<AppRole, string> = {
     SUPERADMIN: 'Superadmin',
     ADMIN: 'Admin',
     SUPERVISOR: 'Supervisor',
+    TECNICO: 'Técnico',
     CLIENTE: 'Cliente',
     AUDITOR: 'Auditor',
 };
@@ -22,6 +23,7 @@ export function hasRoleAccess(role: AppRole | undefined, allowedRoles: AppRole[]
 
 // Usuario de la sesión, tal como lo usa la UI.
 export interface AppUser {
+    id?: number;
     name: string;
     email: string;
     // Rol con el que se arman las vistas (igual al rol asignado).

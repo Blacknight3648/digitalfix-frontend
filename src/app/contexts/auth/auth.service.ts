@@ -23,8 +23,10 @@ export interface ClientJwtSession {
   accessToken: string;
   refreshToken?: string;
   user: {
+    id?: number;
     name: string;
     email: string;
+    role?: AppRole;
   };
 }
 
@@ -228,14 +230,83 @@ export class AuthService {
     if (!session) {
       return false;
     }
+    const role: AppRole = session.user.role ?? 'CLIENTE';
+    const id = session.user.id ?? this.extractUserIdFromJwt(session.accessToken);
     this.currentUser.set({
+      id,
       name: session.user.name,
       email: session.user.email,
-      role: 'CLIENTE',
-      assignedRole: 'CLIENTE',
+      role,
+      assignedRole: role,
       scopes: [],
     });
     return true;
+  }
+
+  private extractUserIdFromJwt(token: string): number | undefined {
+    try {
+      const part = token.split('.')[1];
+      if (!part) return undefined;
+      const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+      return typeof json.userId === 'number' ? json.userId : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async loginTechnicianWithJwt(email: string, password: string): Promise<void> {
+    const cleanEmail = email.trim().toLowerCase();
+    const res = await firstValueFrom(
+      this.plainHttp.post<MonolithLoginResponse>(`${environment.bffUrl}/api/v1/auth/tecnico/login`, {
+        email: cleanEmail,
+        password,
+      }),
+    );
+
+    const id = this.extractUserIdFromJwt(res.accessToken);
+    const name = res.usuario?.nombreCompleto || res.usuario?.nombre || cleanEmail.split('@')[0] || 'Técnico';
+    const resolvedEmail = res.usuario?.email || res.email || cleanEmail;
+    const session: ClientJwtSession = {
+      accessToken: res.accessToken,
+      user: { id, name, email: resolvedEmail, role: 'TECNICO' },
+    };
+
+    localStorage.setItem(CLIENT_JWT_STORAGE_KEY, JSON.stringify(session));
+    this.currentUser.set({
+      id,
+      name,
+      email: resolvedEmail,
+      role: 'TECNICO',
+      assignedRole: 'TECNICO',
+      scopes: [],
+    });
+  }
+
+  async setTechnicianPassword(token: string, password: string): Promise<void> {
+    const res = await firstValueFrom(
+      this.plainHttp.post<MonolithLoginResponse>(`${environment.bffUrl}/api/v1/auth/tecnico/establecer-clave`, {
+        token,
+        password,
+      }),
+    );
+
+    const id = this.extractUserIdFromJwt(res.accessToken);
+    const name = res.usuario?.nombreCompleto || res.usuario?.nombre || 'Técnico';
+    const resolvedEmail = res.usuario?.email || res.email || '';
+    const session: ClientJwtSession = {
+      accessToken: res.accessToken,
+      user: { id, name, email: resolvedEmail, role: 'TECNICO' },
+    };
+
+    localStorage.setItem(CLIENT_JWT_STORAGE_KEY, JSON.stringify(session));
+    this.currentUser.set({
+      id,
+      name,
+      email: resolvedEmail,
+      role: 'TECNICO',
+      assignedRole: 'TECNICO',
+      scopes: [],
+    });
   }
 
   async loginClientWithJwt(email: string, password: string): Promise<void> {

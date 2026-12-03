@@ -120,6 +120,17 @@ export class HomeComponent implements OnInit {
     };
     operandoDetalle = false;
     mensajeErrorDetalle = '';
+    editandoDatosOrden = false;
+    edicionDatosOrden = {
+        emailCliente: '',
+        direccionTexto: '',
+        observaciones: '',
+    };
+    nuevoServicioDetalleId: number | null = null;
+    ordenReenvioCorreo: OrdenTrabajo | null = null;
+    emailReenvio = '';
+    reenviandoCorreo = false;
+    mensajeErrorReenvio = '';
 
     constructor() {
         this.authService.syncFromActiveAccount();
@@ -314,7 +325,14 @@ export class HomeComponent implements OnInit {
     }
 
     puedeCancelar(orden: OrdenTrabajo): boolean {
-        return this.rolActual === 'CLIENTE' && orden.estado === 'CREADA';
+        if (orden.estado === 'CERRADA' || orden.estado === 'CANCELADA') {
+            return false;
+        }
+        return this.puedeOperar() || (this.rolActual === 'CLIENTE' && orden.estado === 'CREADA');
+    }
+
+    puedeEliminar(orden: OrdenTrabajo): boolean {
+        return this.puedeOperar() && (orden.estado === 'CREADA' || orden.estado === 'CANCELADA');
     }
 
     siguienteAccion(orden: OrdenTrabajo): string | null {
@@ -353,13 +371,13 @@ export class HomeComponent implements OnInit {
     }
 
     /**
-     * Cancela una orden de trabajo (solo permitido en estado CREADA).
+     * Anula (cancela) una orden de trabajo no cerrada.
      */
     async cancelarOrden(orden: OrdenTrabajo): Promise<void> {
         const confirmada = await this.confirmacion.preguntar({
-            titulo: `¿Cancelar la orden #${orden.idOrdenTrabajo}?`,
-            mensaje: 'La orden quedará como cancelada y ya no se podrá asignar ni ejecutar.',
-            confirmar: 'Cancelar orden',
+            titulo: `¿Anular la orden #${orden.idOrdenTrabajo}?`,
+            mensaje: 'La orden quedará anulada, liberará la cuadrilla asignada y devolverá cualquier stock comprometido.',
+            confirmar: 'Anular orden',
             cancelar: 'Volver',
             peligro: true,
         });
@@ -371,11 +389,43 @@ export class HomeComponent implements OnInit {
         this.servicioOrdenes.cambiarEstado(orden.idOrdenTrabajo, 'CANCELADA').subscribe({
             next: (ordenActualizada) => {
                 this.aplicarCambioEstado(orden.idOrdenTrabajo, ordenActualizada);
-                this.notificaciones.exito(`Orden #${orden.idOrdenTrabajo} cancelada.`);
+                this.notificaciones.exito(`Orden #${orden.idOrdenTrabajo} anulada.`);
                 this.procesandoAccion = false;
             },
             error: (err) => {
-                this.notificaciones.error(mensajeDeError(err, 'cancelar la orden de trabajo'));
+                this.notificaciones.error(mensajeDeError(err, 'anular la orden de trabajo'));
+                this.procesandoAccion = false;
+            },
+        });
+    }
+
+    /**
+     * Elimina definitivamente una orden de trabajo creada por error o anulada.
+     */
+    async eliminarOrden(orden: OrdenTrabajo): Promise<void> {
+        const confirmada = await this.confirmacion.preguntar({
+            titulo: `¿Eliminar definitivamente la orden #${orden.idOrdenTrabajo}?`,
+            mensaje: 'Esta acción borra la orden de trabajo del sistema y no se puede deshacer.',
+            confirmar: 'Eliminar orden',
+            cancelar: 'Volver',
+            peligro: true,
+        });
+        if (!confirmada) {
+            return;
+        }
+        this.procesandoAccion = true;
+        this.servicioOrdenes.eliminar(orden.idOrdenTrabajo).subscribe({
+            next: () => {
+                this.ordenes = this.ordenes.filter((o) => o.idOrdenTrabajo !== orden.idOrdenTrabajo);
+                if (this.ordenSeleccionada?.idOrdenTrabajo === orden.idOrdenTrabajo) {
+                    this.cerrarModalDetalle();
+                }
+                this.cargarOrdenes();
+                this.notificaciones.exito(`Orden #${orden.idOrdenTrabajo} eliminada.`);
+                this.procesandoAccion = false;
+            },
+            error: (err) => {
+                this.notificaciones.error(mensajeDeError(err, 'eliminar la orden de trabajo'));
                 this.procesandoAccion = false;
             },
         });
@@ -554,6 +604,8 @@ export class HomeComponent implements OnInit {
     abrirDetalle(orden: OrdenTrabajo): void {
         this.ordenSeleccionada = orden;
         this.mensajeErrorDetalle = '';
+        this.editandoDatosOrden = false;
+        this.cargarEdicionDetalle(orden);
         if (this.puedeOperar()) {
             this.cargarDatosOperacion(orden);
         }
@@ -561,9 +613,100 @@ export class HomeComponent implements OnInit {
         this.servicioOrdenes.buscarPorId(orden.idOrdenTrabajo).subscribe({
             next: (detalle) => {
                 this.ordenSeleccionada = detalle;
+                this.cargarEdicionDetalle(detalle);
             },
             error: () => {
                 // Si falla la consulta puntual, se conserva la copia cargada
+            },
+        });
+    }
+
+    private cargarEdicionDetalle(orden: OrdenTrabajo): void {
+        this.edicionDatosOrden = {
+            emailCliente: orden.cliente?.email ?? '',
+            direccionTexto: orden.cliente?.direccion ?? '',
+            observaciones: orden.observaciones ?? '',
+        };
+    }
+
+    guardarEdicionOrden(orden: OrdenTrabajo): void {
+        this.ejecutarEnDetalle(
+            this.servicioOrdenes.actualizarObservaciones(orden.idOrdenTrabajo, {
+                observaciones: this.edicionDatosOrden.observaciones,
+                emailCliente: this.edicionDatosOrden.emailCliente.trim() || undefined,
+                direccionTexto: this.edicionDatosOrden.direccionTexto.trim() || undefined,
+            }),
+            'actualizar los datos de la orden',
+            () => 'Datos de la orden actualizados.',
+            () => (this.editandoDatosOrden = false),
+        );
+    }
+
+    agregarServicioDetalle(orden: OrdenTrabajo): void {
+        if (!this.nuevoServicioDetalleId) {
+            return;
+        }
+        this.ejecutarEnDetalle(
+            this.servicioOrdenes.agregarServicio(orden.idOrdenTrabajo, { idServicio: this.nuevoServicioDetalleId }),
+            'agregar el servicio',
+            () => 'Servicio agregado a la orden.',
+            () => (this.nuevoServicioDetalleId = null),
+        );
+    }
+
+    async quitarServicioDetalle(orden: OrdenTrabajo, idDetalle: number, nombre: string): Promise<void> {
+        const confirmada = await this.confirmacion.preguntar({
+            titulo: '¿Quitar el servicio?',
+            mensaje: `Se quitará "${nombre}" de la orden #${orden.idOrdenTrabajo}.`,
+            confirmar: 'Quitar',
+            peligro: true,
+        });
+        if (!confirmada) {
+            return;
+        }
+        this.ejecutarEnDetalle(
+            this.servicioOrdenes.quitarServicio(orden.idOrdenTrabajo, idDetalle),
+            'quitar el servicio',
+            () => 'Servicio eliminado de la orden.',
+        );
+    }
+
+    abrirModalReenvio(orden: OrdenTrabajo): void {
+        this.ordenReenvioCorreo = orden;
+        this.emailReenvio = orden.cliente?.email ?? '';
+        this.mensajeErrorReenvio = '';
+    }
+
+    cerrarModalReenvio(): void {
+        this.ordenReenvioCorreo = null;
+        this.emailReenvio = '';
+        this.mensajeErrorReenvio = '';
+    }
+
+    confirmarReenvioCorreo(): void {
+        const orden = this.ordenReenvioCorreo;
+        if (!orden) return;
+        const correo = this.emailReenvio.trim();
+        if (!correo || !correo.includes('@')) {
+            this.mensajeErrorReenvio = 'Ingresa un correo electrónico válido para enviar la confirmación.';
+            return;
+        }
+        this.reenviandoCorreo = true;
+        this.mensajeErrorReenvio = '';
+        this.servicioOrdenes.reenviarConfirmacion(orden.idOrdenTrabajo, correo).subscribe({
+            next: (actualizada) => {
+                this.ordenes = this.ordenes.map((o) => (o.idOrdenTrabajo === actualizada.idOrdenTrabajo ? actualizada : o));
+                if (this.ordenSeleccionada?.idOrdenTrabajo === actualizada.idOrdenTrabajo) {
+                    this.ordenSeleccionada = actualizada;
+                    this.cargarEdicionDetalle(actualizada);
+                }
+                this.notificaciones.exito(`Confirmación de orden #${actualizada.idOrdenTrabajo} reenviada a ${correo}.`);
+                this.reenviandoCorreo = false;
+                this.cerrarModalReenvio();
+            },
+            error: (err) => {
+                this.mensajeErrorReenvio = mensajeDeError(err, 'reenviar la confirmación');
+                this.reenviandoCorreo = false;
             },
         });
     }

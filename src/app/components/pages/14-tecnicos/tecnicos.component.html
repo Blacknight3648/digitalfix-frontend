@@ -132,7 +132,17 @@
                 <td>{{ t.telefono || '-' }}</td>
                 <td>{{ t.email }}</td>
                 <td>
-                  <button type="button" class="btn-danger-sm" (click)="darDeBaja(t)">Dar de baja</button>
+                  <div class="action-btns">
+                    <button
+                      type="button"
+                      class="btn-secondary-sm"
+                      (click)="reenviarInvitacion(t)"
+                      [disabled]="reenviandoId() === t.id"
+                    >
+                      {{ reenviandoId() === t.id ? 'Enviando...' : 'Reenviar clave' }}
+                    </button>
+                    <button type="button" class="btn-danger-sm" (click)="darDeBaja(t)">Dar de baja</button>
+                  </div>
                 </td>
               </tr>
             } @empty {

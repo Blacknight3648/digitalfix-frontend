@@ -1,7 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { forkJoin } from 'rxjs';
+import { environment } from '@config/environment';
 import { ServicioUsuarios } from '@remote/service/usuarios/servicio-usuarios.service';
 import { AreaSistema, EmpresaSistema, RolSistema, UsuarioSistema } from '@remote/dto/usuario-admin.dto';
 import { NotificacionesService } from '@components/ui/notificaciones/notificaciones.service';
@@ -25,9 +27,11 @@ const TECNICOS_META_KEY = 'digitalfix_tecnicos_meta';
 export class TecnicosComponent implements OnInit {
   private readonly servicioUsuarios = inject(ServicioUsuarios);
   private readonly notificaciones = inject(NotificacionesService);
+  private readonly http = inject(HttpClient);
 
   readonly cargando = signal(false);
   readonly guardando = signal(false);
+  readonly reenviandoId = signal<number | null>(null);
   readonly error = signal('');
   readonly usuarios = signal<UsuarioSistema[]>([]);
   readonly roles = signal<RolSistema[]>([]);
@@ -169,6 +173,23 @@ export class TecnicosComponent implements OnInit {
 
   especialidadDe(email: string): string {
     return this.metaPorEmail()[email.toLowerCase()]?.especialidad || 'Servicio técnico en terreno';
+  }
+
+  reenviarInvitacion(t: UsuarioSistema): void {
+    if (!t.email) return;
+    this.reenviandoId.set(t.id);
+    this.http
+      .post(`${environment.bffUrl}/api/v1/auth/tecnico/reenviar-clave`, { email: t.email })
+      .subscribe({
+        next: () => {
+          this.reenviandoId.set(null);
+          this.notificaciones.exito(`Correo de activación reenviado a ${t.email}.`);
+        },
+        error: (err) => {
+          this.reenviandoId.set(null);
+          this.notificaciones.error(mensajeDeError(err, 'No se pudo reenviar el correo de activación.'));
+        },
+      });
   }
 
   private cargarMeta(): Record<string, TecnicoMeta> {

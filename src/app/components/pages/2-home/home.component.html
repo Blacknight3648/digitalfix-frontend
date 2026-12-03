@@ -125,8 +125,20 @@
                   }
                   @if (puedeCancelar(orden)) {
                     <button class="accion accion-eliminar" type="button" [disabled]="procesandoAccion"
-                      (click)="cancelarOrden(orden)" aria-label="Cancelar orden" data-tip="Cancelar orden">
+                      (click)="cancelarOrden(orden)" aria-label="Anular orden" data-tip="Anular orden">
                       <span class="material-icons">block</span>
+                    </button>
+                  }
+                  @if (puedeEliminar(orden)) {
+                    <button class="accion accion-eliminar" type="button" [disabled]="procesandoAccion"
+                      (click)="eliminarOrden(orden)" aria-label="Eliminar orden" data-tip="Eliminar orden">
+                      <span class="material-icons">delete_forever</span>
+                    </button>
+                  }
+                  @if (puedeOperar()) {
+                    <button class="accion accion-ver" type="button" [disabled]="procesandoAccion"
+                      (click)="abrirModalReenvio(orden)" aria-label="Reenviar confirmación" data-tip="Reenviar correo">
+                      <span class="material-icons">forward_to_inbox</span>
                     </button>
                   }
                   <button class="accion accion-ver" type="button" (click)="abrirDetalle(orden)"
@@ -310,9 +322,15 @@
 
       <div class="detail-summary-card">
         <div class="summary-item">
-          <span class="summary-label">Cliente</span>
+          <span class="summary-label">Cliente (solo lectura)</span>
           <strong>{{ ordenSeleccionada.cliente.nombreCompleto }}</strong>
           <span class="summary-sub">{{ ordenSeleccionada.cliente.rut }}</span>
+          @if (ordenSeleccionada.cliente.email) {
+            <span class="summary-sub">{{ ordenSeleccionada.cliente.email }}</span>
+          }
+          @if (ordenSeleccionada.cliente.direccion) {
+            <span class="summary-sub">{{ ordenSeleccionada.cliente.direccion }}</span>
+          }
         </div>
         <div class="summary-item">
           <span class="summary-label">Cuadrilla</span>
@@ -336,24 +354,81 @@
         </div>
       }
 
-      @if (ordenSeleccionada.observaciones) {
+      @if (puedeOperar() && esEditable(ordenSeleccionada)) {
+        <div class="detail-block">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <h4>Datos de atención (dirección, correo y observaciones)</h4>
+            <button type="button" class="btn-secondary btn-sm" (click)="editandoDatosOrden = !editandoDatosOrden">
+              {{ editandoDatosOrden ? 'Cancelar edición' : 'Editar datos' }}
+            </button>
+          </div>
+          @if (editandoDatosOrden) {
+            <div class="modal-body-form" style="margin-top:8px;">
+              <div class="two-cols">
+                <div class="form-field">
+                  <label>Correo del cliente</label>
+                  <input type="email" [(ngModel)]="edicionDatosOrden.emailCliente" placeholder="correo@cliente.cl" />
+                </div>
+                <div class="form-field">
+                  <label>Dirección de atención</label>
+                  <input type="text" [(ngModel)]="edicionDatosOrden.direccionTexto" placeholder="Calle y número" />
+                </div>
+              </div>
+              <div class="form-field">
+                <label>Observaciones técnicas</label>
+                <textarea rows="2" [(ngModel)]="edicionDatosOrden.observaciones"></textarea>
+              </div>
+              <div>
+                <button type="button" class="btn-primary btn-sm" [disabled]="operandoDetalle" (click)="guardarEdicionOrden(ordenSeleccionada)">
+                  {{ operandoDetalle ? 'Guardando...' : 'Guardar cambios' }}
+                </button>
+              </div>
+            </div>
+          } @else if (ordenSeleccionada.observaciones) {
+            <p class="observaciones-box">{{ ordenSeleccionada.observaciones }}</p>
+          }
+        </div>
+      } @else if (ordenSeleccionada.observaciones) {
         <div class="detail-block">
           <h4>Observaciones técnicas</h4>
           <p class="observaciones-box">{{ ordenSeleccionada.observaciones }}</p>
         </div>
       }
 
-      @if (ordenSeleccionada.servicios.length > 0) {
+      @if (ordenSeleccionada.servicios.length > 0 || (puedeOperar() && esEditable(ordenSeleccionada))) {
         <div class="detail-block">
           <h4>Servicios contratados</h4>
           <ul class="services-list">
             @for (srv of ordenSeleccionada.servicios; track srv.idDetalle) {
               <li>
                 <span>{{ nombreServicio(srv.idServicio, srv.descripcionManoObra) }}</span>
-                <strong class="money">${{ srv.precioManoObra | number:'1.0-0' }}</strong>
+                <span class="repuesto-acciones">
+                  <strong class="money">${{ srv.precioManoObra | number:'1.0-0' }}</strong>
+                  @if (puedeOperar() && esEditable(ordenSeleccionada)) {
+                    <button type="button" class="accion accion-eliminar" [disabled]="operandoDetalle"
+                      (click)="quitarServicioDetalle(ordenSeleccionada, srv.idDetalle, nombreServicio(srv.idServicio, srv.descripcionManoObra))"
+                      aria-label="Quitar servicio" data-tip="Quitar servicio">
+                      <span class="material-icons">delete_outline</span>
+                    </button>
+                  }
+                </span>
               </li>
             }
           </ul>
+          @if (puedeOperar() && esEditable(ordenSeleccionada)) {
+            <div class="inline-form" style="margin-top:8px;">
+              <select name="nuevoServicio" [(ngModel)]="nuevoServicioDetalleId" [disabled]="operandoDetalle" aria-label="Agregar servicio">
+                <option [ngValue]="null" disabled>Agregar o reemplazar servicio...</option>
+                @for (s of serviciosCatalogo; track s.idServicio) {
+                  <option [ngValue]="s.idServicio">{{ s.nombre }} · ${{ s.tarifa | number:'1.0-0' }}</option>
+                }
+              </select>
+              <button type="button" class="btn-secondary" [disabled]="operandoDetalle || !nuevoServicioDetalleId"
+                (click)="agregarServicioDetalle(ordenSeleccionada)">
+                <span class="material-icons">add</span> Agregar servicio
+              </button>
+            </div>
+          }
         </div>
       }
 
@@ -465,6 +540,21 @@
       </div>
 
       <div class="modal-actions">
+        @if (puedeOperar()) {
+          <button type="button" class="btn-secondary" [disabled]="procesandoAccion" (click)="abrirModalReenvio(ordenSeleccionada)">
+            Reenviar correo
+          </button>
+        }
+        @if (puedeCancelar(ordenSeleccionada)) {
+          <button type="button" class="btn-secondary" [disabled]="procesandoAccion" (click)="cancelarOrden(ordenSeleccionada)">
+            Anular orden
+          </button>
+        }
+        @if (puedeEliminar(ordenSeleccionada)) {
+          <button type="button" class="btn-secondary" style="color:#b91c1c;border-color:#fecaca;" [disabled]="procesandoAccion" (click)="eliminarOrden(ordenSeleccionada)">
+            Eliminar orden
+          </button>
+        }
         @if (puedeOperar() && siguienteAccion(ordenSeleccionada) && ordenSeleccionada.estado !== 'CREADA') {
           <button type="button" class="btn-primary" [disabled]="procesandoAccion" (click)="avanzarEstado(ordenSeleccionada)">
             {{ siguienteAccion(ordenSeleccionada) }}
@@ -472,6 +562,45 @@
         }
         <button type="button" class="btn-secondary" (click)="cerrarModalDetalle()">Volver</button>
       </div>
+    </div>
+  </div>
+}
+
+<!-- =========================================================
+     MODAL CONFIRMAR / CORREGIR CORREO Y REENVIAR CONFIRMACIÓN
+     ========================================================= -->
+@if (ordenReenvioCorreo) {
+  <div class="overlay" (click)="cerrarModalReenvio()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-reenvio" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="titulo-reenvio">Reenviar confirmación · Orden #{{ ordenReenvioCorreo.idOrdenTrabajo }}</h3>
+        <button type="button" class="material-icons close-btn" (click)="cerrarModalReenvio()" aria-label="Cerrar">close</button>
+      </div>
+      <p class="modal-sub">
+        Confirma o corrige el correo de <strong>{{ ordenReenvioCorreo.cliente.nombreCompleto }}</strong> ({{ ordenReenvioCorreo.cliente.rut }}).
+        Si lo modificas, se actualizará en la orden antes de enviar el link de seguimiento.
+      </p>
+
+      @if (mensajeErrorReenvio) {
+        <div class="alert alert-danger" role="alert">
+          <span class="material-icons">error_outline</span>
+          <span>{{ mensajeErrorReenvio }}</span>
+        </div>
+      }
+
+      <form (ngSubmit)="confirmarReenvioCorreo()" class="modal-body-form">
+        <div class="form-field">
+          <label for="emailReenvioInput">Correo electrónico de destino *</label>
+          <input id="emailReenvioInput" name="emailReenvio" type="email" [(ngModel)]="emailReenvio"
+            placeholder="correo@cliente.cl" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="cerrarModalReenvio()">Cancelar</button>
+          <button type="submit" class="btn-primary" [disabled]="reenviandoCorreo || !emailReenvio.trim()">
+            {{ reenviandoCorreo ? 'Enviando...' : 'Confirmar y reenviar correo' }}
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 }

@@ -1,6 +1,6 @@
 import { Observable } from 'rxjs';
 import { Pagina } from '../../dto/pagina.dto';
-import { OrdenTrabajo, FiltroOrdenesTrabajo, CrearOrdenTrabajoPeticion, ActualizarObservacionesPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
+import { OrdenTrabajo, FiltroOrdenesTrabajo, CrearOrdenTrabajoPeticion, CrearDetalleServicioPeticion, ActualizarObservacionesPeticion, ClienteResumen, AgregarRepuestoPeticion, CuadrillaDisponible } from '../../dto/orden-trabajo.dto';
 import { EstadoOrden } from '@models/orden-trabajo.model';
 
 /**
@@ -53,6 +53,16 @@ export abstract class PuertoOrdenesTrabajo {
     abstract asignarTecnico(id: number, idDetalleServicio: number, idTecnico: number): Observable<OrdenTrabajo>;
 
     /**
+     * Agrega un servicio técnico del catálogo a la orden de trabajo.
+     */
+    abstract agregarServicio(id: number, peticion: CrearDetalleServicioPeticion): Observable<OrdenTrabajo>;
+
+    /**
+     * Quita un servicio técnico de la orden de trabajo.
+     */
+    abstract quitarServicio(id: number, idDetalleServicio: number): Observable<OrdenTrabajo>;
+
+    /**
      * Agrega un repuesto del catálogo a la orden; si ya está asignada, descuenta su stock.
      */
     abstract agregarRepuesto(id: number, peticion: AgregarRepuestoPeticion): Observable<OrdenTrabajo>;
@@ -68,9 +78,14 @@ export abstract class PuertoOrdenesTrabajo {
     abstract listarCuadrillasDisponibles(): Observable<CuadrillaDisponible[]>;
 
     /**
-     * Elimina una orden de trabajo (solo permitido en estado CREADA).
+     * Elimina una orden de trabajo (solo permitido en estado CREADA o CANCELADA).
      */
     abstract eliminar(id: number): Observable<void>;
+
+    /**
+     * Reenvía el correo de confirmación de orden (y opcionalmente actualiza el correo del cliente).
+     */
+    abstract reenviarConfirmacion(id: number, email?: string): Observable<OrdenTrabajo>;
 
     /**
      * Obtiene el listado de clientes registrados en el sistema para facilitar la selección.
