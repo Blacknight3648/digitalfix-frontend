@@ -299,9 +299,6 @@ export class HomeComponent implements OnInit {
         this.servicioOrdenes.listarClientes().subscribe({
             next: (clientes) => {
                 this.clientesDisponibles = clientes;
-                if (clientes.length > 0 && !this.formularioNuevaOrden.idCliente) {
-                    this.formularioNuevaOrden.idCliente = clientes[0].idCliente;
-                }
             },
             error: (err) => console.warn('Error al cargar clientes:', err),
         });
