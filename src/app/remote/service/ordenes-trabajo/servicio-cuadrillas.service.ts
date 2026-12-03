@@ -51,3 +51,4 @@ export class ServicioCuadrillas {
         return this.http.delete<void>(`${this.ruta}/${idCuadrilla}`);
     }
 }
+

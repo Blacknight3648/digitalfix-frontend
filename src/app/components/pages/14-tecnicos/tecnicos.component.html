@@ -125,7 +125,7 @@
             @for (t of tecnicos(); track t.id) {
               <tr>
                 <td>
-                  <strong>{{ t.nombre }} {{ t.apellido }}</strong>
+                  <strong>{{ (t.nombre + ' ' + t.apellido) | uppercase }}</strong>
                   <div class="sub-text">{{ especialidadDe(t.email) }}</div>
                 </td>
                 <td class="mono">{{ runEnmascarado(t.email) }}</td>

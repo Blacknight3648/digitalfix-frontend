@@ -554,7 +554,7 @@ export class PortalClienteComponent implements OnInit {
       codigoPedido: orderId,
       cliente: {
         rut: this.clientRut.trim(),
-        nombre: this.clientName.trim() || 'Cliente DigitalFix',
+        nombre: (this.clientName.trim() || 'CLIENTE DIGITALFIX').toUpperCase(),
         telefono: this.formattedPhoneFull.replace(/\s+/g, ''),
         email: this.clientEmail.trim(),
       },

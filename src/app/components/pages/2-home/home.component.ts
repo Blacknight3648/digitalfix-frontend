@@ -514,7 +514,7 @@ export class HomeComponent implements OnInit {
             codigoPedido: `EMP-${Date.now().toString().slice(-6)}`,
             cliente: {
                 rut: this.formularioNuevaOrden.clienteRut.trim(),
-                nombre: this.formularioNuevaOrden.clienteNombre.trim(),
+                nombre: this.formularioNuevaOrden.clienteNombre.trim().toUpperCase(),
                 telefono,
                 email: this.formularioNuevaOrden.clienteEmail.trim(),
             },

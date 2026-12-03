@@ -72,7 +72,7 @@ export class CuadrillasComponent implements OnInit {
 
   nombreUsuario(id: number): string {
     const u = this.usuarios().find((usr) => usr.id === id);
-    return u ? `${u.nombre} ${u.apellido}`.trim() : `Técnico #${id}`;
+    return u ? `${u.nombre} ${u.apellido}`.trim().toUpperCase() : `TÉCNICO #${id}`;
   }
 
   rolUsuario(id: number): string {

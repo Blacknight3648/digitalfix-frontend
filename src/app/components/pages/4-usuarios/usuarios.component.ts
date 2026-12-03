@@ -148,8 +148,8 @@ export class UsuariosComponent implements OnInit {
         const peticion: UsuarioPeticion = {
             ...this.formulario,
             email: this.formulario.email.trim().toLowerCase(),
-            nombre: capitalizarNombre(this.formulario.nombre),
-            apellido: capitalizarNombre(this.formulario.apellido),
+            nombre: this.formulario.nombre.trim().toUpperCase(),
+            apellido: this.formulario.apellido.trim().toUpperCase(),
             telefono: this.formulario.telefono || null,
         };
         const editando = this.idEditando !== null;

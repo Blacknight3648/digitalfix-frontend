@@ -110,9 +110,9 @@ export class TecnicosComponent implements OnInit {
       return;
     }
 
-    const partes = this.nombreRazonSocial.trim().split(/\s+/);
+    const partes = this.nombreRazonSocial.trim().toUpperCase().split(/\s+/);
     const nombre = partes[0];
-    const apellido = partes.length > 1 ? partes.slice(1).join(' ') : 'Técnico';
+    const apellido = partes.length > 1 ? partes.slice(1).join(' ') : 'TÉCNICO';
     const email = this.correoOficial.trim().toLowerCase();
 
     this.guardando.set(true);
