@@ -384,26 +384,28 @@
         <div><strong>Dirección:</strong> {{ inv.address }}, {{ inv.commune }}</div>
       </div>
 
-      <table class="invoice-table">
-        <thead>
-          <tr>
-            <th>Código</th>
-            <th>Descripción</th>
-            <th>Cant.</th>
-            <th class="right">Unitario</th>
-            <th class="right">Subtotal</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let line of inv.lines">
-            <td class="mono">{{ line.code }}</td>
-            <td>{{ line.name }}</td>
-            <td>{{ line.quantity }}</td>
-            <td class="right">${{ line.unitPrice | number:'1.0-0':'es-CL' }}</td>
-            <td class="right">${{ line.subtotal | number:'1.0-0':'es-CL' }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="invoice-table-wrap">
+        <table class="invoice-table">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Descripción</th>
+              <th>Cant.</th>
+              <th class="right">Unitario</th>
+              <th class="right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let line of inv.lines">
+              <td class="mono">{{ line.code }}</td>
+              <td>{{ line.name }}</td>
+              <td>{{ line.quantity }}</td>
+              <td class="right">${{ line.unitPrice | number:'1.0-0':'es-CL' }}</td>
+              <td class="right">${{ line.subtotal | number:'1.0-0':'es-CL' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="invoice-totals">
         <div><span>Neto:</span><strong>${{ inv.subtotal | number:'1.0-0':'es-CL' }}</strong></div>

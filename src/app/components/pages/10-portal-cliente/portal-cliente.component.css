@@ -797,7 +797,15 @@
 }
 
 .invoice-modal {
-  max-width: 640px;
+  max-width: 680px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.invoice-table-wrap {
+  width: 100%;
+  overflow-x: auto;
 }
 
 .login-modal {
@@ -866,6 +874,8 @@
 
 .invoice-table {
   width: 100%;
+  min-width: 0 !important;
+  table-layout: auto;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -875,6 +885,8 @@
   padding: 8px 6px;
   border-bottom: 1px solid #e2e8f0;
   text-align: left;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .invoice-table .right {

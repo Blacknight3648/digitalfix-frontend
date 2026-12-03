@@ -429,6 +429,7 @@ export class PortalClienteComponent implements OnInit {
     const seq = Math.floor(200 + Math.random() * 799);
     let orderId = `OC-2026-0${seq}`;
     let invoiceNumber = `F-000${seq}`;
+    let numericOrderId = seq;
     let smtpStatus: 'ENVIADO' | 'SIMULADO' = 'SIMULADO';
 
     const lines: OrderLine[] = this.cart().map((c) => ({
@@ -443,28 +444,54 @@ export class PortalClienteComponent implements OnInit {
     const iva = this.cartIva();
     const total = this.cartTotal();
 
-    // Conexión real a ms-workorders (vía BFF), que dispara ms-admin-queues -> ms-notify (SMTP) y Kafka.
-    const serviceLines = this.cart().filter((c) => c.item.type === 'SERVICIO');
-    const orderPayload: CrearOrdenTrabajoPeticion = {
-      idCliente: 1,
-      observaciones: `OC ${orderId} | Cliente: ${this.clientName.trim() || 'Cliente DigitalFix'} (${this.clientEmail.trim()}) | Dir: ${this.address.trim()}, ${this.commune} | ${this.notes.trim()}`.trim(),
-      servicios: serviceLines.map((c) => ({
-        idServicio: c.item.id,
-        descripcionManoObra: `${c.quantity}x ${c.item.name}`,
-        precioManoObra: c.item.price * c.quantity,
-      })),
+    // 1. Si hay sesión activa, intentamos registrar también la OT en ms-workorders (vía BFF).
+    if (this.authService.getClientToken()) {
+      const serviceLines = this.cart().filter((c) => c.item.type === 'SERVICIO');
+      const orderPayload: CrearOrdenTrabajoPeticion = {
+        idCliente: 1,
+        observaciones: `OC ${orderId} | Cliente: ${this.clientName.trim() || 'Cliente DigitalFix'} (${this.clientEmail.trim()}) | Dir: ${this.address.trim()}, ${this.commune} | ${this.notes.trim()}`.trim(),
+        servicios: serviceLines.map((c) => ({
+          idServicio: c.item.id,
+          descripcionManoObra: `${c.quantity}x ${c.item.name}`,
+          precioManoObra: c.item.price * c.quantity,
+        })),
+      };
+      try {
+        const created = await firstValueFrom(
+          this.plainHttp.post<OrdenTrabajo>(`${environment.bffUrl}/api/ordenes-trabajo`, orderPayload, {
+            headers: this.authHeaders(),
+          }),
+        );
+        if (created?.idOrdenTrabajo) {
+          numericOrderId = created.idOrdenTrabajo;
+          orderId = `OT-${created.idOrdenTrabajo}`;
+          invoiceNumber = `F-${String(created.idOrdenTrabajo).padStart(6, '0')}`;
+        }
+        this.backendConnected.set(true);
+      } catch {
+        // Continúa con envío SMTP directo al correo ingresado
+      }
+    }
+
+    // 2. Envío real por SMTP (ms-notify vía BFF) al correo ingresado con el detalle de la visita y factura simulada.
+    const itemsResumen = lines.map((l) => `${l.quantity}x ${l.name} ($${l.subtotal.toLocaleString('es-CL')})`).join(', ');
+    const emailPayload = {
+      emailTo: this.clientEmail.trim(),
+      subject: `DigitalFix — Confirmación ${orderId} y Factura Simulada ${invoiceNumber}`,
+      templateName: 'email/order-notification',
+      workOrderId: numericOrderId,
+      clientName: this.clientName.trim() || 'Cliente DigitalFix',
+      templateAttributes: {
+        status: `CONFIRMADA · ${orderId} · Factura ${invoiceNumber} · Total $${total.toLocaleString('es-CL')} (IVA incl.)`,
+        technicianName: `Por asignar · Detalle visita: ${itemsResumen}${this.notes.trim() ? ' · Obs: ' + this.notes.trim() : ''}`,
+        serviceAddress: `${this.address.trim()}, ${this.commune} (Tel: ${this.phone.trim() || 'No informado'})`,
+      },
     };
 
     try {
-      const created = await firstValueFrom(
-        this.plainHttp.post<OrdenTrabajo>(`${environment.bffUrl}/api/ordenes-trabajo`, orderPayload, {
-          headers: this.authHeaders(),
-        }),
+      await firstValueFrom(
+        this.plainHttp.post(`${environment.bffUrl}/api/v1/public/notificaciones/email`, emailPayload),
       );
-      if (created?.idOrdenTrabajo) {
-        orderId = `OT-${created.idOrdenTrabajo}`;
-        invoiceNumber = `F-${String(created.idOrdenTrabajo).padStart(6, '0')}`;
-      }
       smtpStatus = 'ENVIADO';
       this.backendConnected.set(true);
     } catch {
