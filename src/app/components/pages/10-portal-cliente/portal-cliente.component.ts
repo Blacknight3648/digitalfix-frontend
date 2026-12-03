@@ -8,6 +8,9 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@contexts/auth/auth.service';
 import { environment } from '@config/environment';
 import { ocultarPantallaCarga } from '@config/pantalla-carga';
+import { CHILE_REGIONES_FALLBACK } from '@data/chile-regiones.data';
+import { Comuna, Region } from '@remote/dto/ubicacion.dto';
+import { formatearRut, rutValido } from '@utils/formato-chile';
 import { ServicioCatalogo } from '@remote/dto/catalogo-servicio.dto';
 import { Repuesto } from '@remote/dto/repuesto.dto';
 import { CrearOrdenTrabajoPeticion, OrdenTrabajo } from '@remote/dto/orden-trabajo.dto';
@@ -160,6 +163,12 @@ export class PortalClienteComponent implements OnInit {
   readonly catalogItems = signal<ClientCatalogItem[]>(CLIENT_CATALOG);
   readonly backendConnected = signal(false);
   readonly loadingCatalog = signal(false);
+  readonly regiones = signal<Region[]>(
+    CHILE_REGIONES_FALLBACK.map(({ idRegion, nombre, numeroRomano }) => ({ idRegion, nombre, numeroRomano })),
+  );
+  readonly comunas = signal<Comuna[]>(
+    CHILE_REGIONES_FALLBACK.find((r) => r.idRegion === 13)?.comunas ?? [],
+  );
 
   // Login / Registro modal para clientes
   loginName = '';
@@ -199,9 +208,10 @@ export class PortalClienteComponent implements OnInit {
   clientName = '';
   clientRut = '';
   clientEmail = '';
-  phone = '';
+  phoneDigits = '';
   address = '';
-  commune = 'Santiago Centro';
+  selectedRegionId = 13;
+  commune = 'Santiago';
   notes = '';
   confirmationMessage = '';
 
@@ -241,17 +251,66 @@ export class PortalClienteComponent implements OnInit {
     return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
   }
 
+  get isRutValid(): boolean {
+    return rutValido(this.clientRut);
+  }
+
+  get isPhoneValid(): boolean {
+    return this.phoneDigits.replace(/\D/g, '').length === 8;
+  }
+
+  get formattedPhoneFull(): string {
+    const d = this.phoneDigits.replace(/\D/g, '');
+    return d.length === 8 ? `+56 9 ${d.slice(0, 4)} ${d.slice(4, 8)}` : '';
+  }
+
+  get selectedRegionName(): string {
+    return this.regiones().find((r) => r.idRegion === Number(this.selectedRegionId))?.nombre ?? 'Metropolitana de Santiago';
+  }
+
+  onRutInput(value: string): void {
+    this.clientRut = formatearRut(value);
+  }
+
+  onPhoneInput(value: string): void {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+    this.phoneDigits = digits.length > 4 ? `${digits.slice(0, 4)} ${digits.slice(4)}` : digits;
+  }
+
+  async onRegionChange(regionId: number | string): Promise<void> {
+    this.selectedRegionId = Number(regionId);
+    const headers = this.authHeaders();
+    try {
+      const dbComunas = await firstValueFrom(
+        this.plainHttp.get<Comuna[]>(`${environment.bffUrl}/api/regiones/${this.selectedRegionId}/comunas`, {
+          headers,
+        }),
+      );
+      if (Array.isArray(dbComunas) && dbComunas.length > 0) {
+        this.comunas.set(dbComunas);
+        this.commune = dbComunas[0].nombre;
+        return;
+      }
+    } catch {
+      // Fallback al catálogo nacional local de Chile
+    }
+    const local = CHILE_REGIONES_FALLBACK.find((r) => r.idRegion === this.selectedRegionId)?.comunas ?? [];
+    this.comunas.set(local);
+    this.commune = local[0]?.nombre ?? '';
+  }
+
   async cargarDesdeMicroservicios(): Promise<void> {
     this.loadingCatalog.set(true);
     const headers = this.authHeaders();
+    // Vitrina pública: servicios y repuestos activos van sin token (el BFF los permite sin sesión).
     const params = new HttpParams().set('soloActivos', 'true');
 
-    const [serviciosRes, repuestosRes, ordenesRes] = await Promise.allSettled([
+    const [serviciosRes, repuestosRes, ordenesRes, regionesRes] = await Promise.allSettled([
       firstValueFrom(
-        this.plainHttp.get<ServicioCatalogo[]>(`${environment.bffUrl}/api/servicios`, { headers, params }),
+        this.plainHttp.get<ServicioCatalogo[]>(`${environment.bffUrl}/api/servicios`, { params }),
       ),
       firstValueFrom(
-        this.plainHttp.get<Repuesto[]>(`${environment.bffUrl}/api/catalog/repuestos`, { headers, params }),
+        this.plainHttp.get<Repuesto[]>(`${environment.bffUrl}/api/catalog/repuestos`, { params }),
       ),
       firstValueFrom(
         this.plainHttp.get<Pagina<OrdenTrabajo>>(`${environment.bffUrl}/api/ordenes-trabajo`, {
@@ -259,7 +318,16 @@ export class PortalClienteComponent implements OnInit {
           params: new HttpParams().set('pagina', '0').set('tamano', '20'),
         }),
       ),
+      firstValueFrom(
+        this.plainHttp.get<Region[]>(`${environment.bffUrl}/api/regiones`, { headers }),
+      ),
     ]);
+
+    if (regionesRes.status === 'fulfilled' && Array.isArray(regionesRes.value) && regionesRes.value.length > 0) {
+      this.regiones.set(regionesRes.value);
+      const rm = regionesRes.value.find((r) => r.idRegion === 13) ?? regionesRes.value[0];
+      await this.onRegionChange(rm.idRegion);
+    }
 
     const mergedCatalog: ClientCatalogItem[] = [];
     let anyConnected = false;
@@ -318,7 +386,7 @@ export class PortalClienteComponent implements OnInit {
           clientName: ot.cliente?.nombreCompleto || 'Cliente DigitalFix',
           clientRut: ot.cliente?.rut || 'Sin RUT',
           clientEmail: this.clientEmail || 'cliente@digitalfix.cl',
-          clientPhone: this.phone || '-',
+          clientPhone: this.formattedPhoneFull || '-',
           address: ot.observaciones || 'Atención en terreno',
           commune: this.commune,
           notes: ot.observaciones || '',
@@ -429,7 +497,13 @@ export class PortalClienteComponent implements OnInit {
   }
 
   async submitOrder(): Promise<void> {
-    if (this.cart().length === 0 || !this.address.trim() || !this.clientEmail.trim()) {
+    if (
+      this.cart().length === 0 ||
+      !this.address.trim() ||
+      !this.clientEmail.trim() ||
+      !this.isRutValid ||
+      !this.isPhoneValid
+    ) {
       return;
     }
 
@@ -486,13 +560,13 @@ export class PortalClienteComponent implements OnInit {
     const emailPayload = {
       emailTo: this.clientEmail.trim(),
       subject: `DigitalFix — Orden de Compra ${orderId} y Comprobante ${invoiceNumber}`,
-      templateName: 'email/order-notification',
+      templateName: 'order-notification',
       workOrderId: numericOrderId,
       clientName: this.clientName.trim() || 'Cliente DigitalFix',
       templateAttributes: {
         status: `CONFIRMADA · ${orderId} · Boleta/Factura ${invoiceNumber} · Total $${total.toLocaleString('es-CL')} (IVA incl.)`,
         technicianName: `Por asignar · Detalle visita: ${itemsResumen}${this.notes.trim() ? ' · Obs: ' + this.notes.trim() : ''}`,
-        serviceAddress: `${this.address.trim()}, ${this.commune} (Tel: ${this.phone.trim() || 'No informado'})`,
+        serviceAddress: `${this.address.trim()}, ${this.commune}, ${this.selectedRegionName} (Tel: ${this.formattedPhoneFull})`,
       },
     };
 
@@ -512,11 +586,11 @@ export class PortalClienteComponent implements OnInit {
       createdAt: new Date().toLocaleDateString('es-CL'),
       status: 'Creada',
       clientName: this.clientName.trim() || 'Cliente DigitalFix',
-      clientRut: this.clientRut.trim() || 'Sin RUT',
+      clientRut: this.clientRut.trim(),
       clientEmail: this.clientEmail.trim(),
-      clientPhone: this.phone.trim() || 'No informado',
+      clientPhone: this.formattedPhoneFull,
       address: this.address.trim(),
-      commune: this.commune,
+      commune: `${this.commune}, ${this.selectedRegionName}`,
       notes: this.notes.trim(),
       lines,
       subtotal,
@@ -535,7 +609,7 @@ export class PortalClienteComponent implements OnInit {
       smtpStatus === 'ENVIADO'
         ? `Orden de Compra ${newOrder.id} confirmada. Enviamos el detalle de tu visita a ${newOrder.clientEmail}.`
         : `Orden de Compra ${newOrder.id} registrada para ${newOrder.clientEmail}.`;
-    this.activeTab.set('ordenes');
+    this.activeTab.set(this.authService.currentUser() ? 'ordenes' : 'catalogo');
   }
 
   openInvoice(order: ClientOrder): void {

@@ -32,6 +32,7 @@
         </button>
 
         <button
+          *ngIf="authService.currentUser()"
           type="button"
           class="mono-tab"
           [class.active]="activeTab() === 'ordenes'"
@@ -173,35 +174,79 @@
 
           <div class="two-cols">
             <div>
-              <label class="field-label" for="clientRut">RUT</label>
-              <input id="clientRut" name="clientRut" type="text" [(ngModel)]="clientRut" placeholder="12.345.678-9" class="field-input" />
+              <label class="field-label" for="clientRut">RUT *</label>
+              <input
+                id="clientRut"
+                name="clientRut"
+                type="text"
+                [ngModel]="clientRut"
+                (ngModelChange)="onRutInput($event)"
+                placeholder="12.345.678-9"
+                maxlength="12"
+                class="field-input"
+                [class.input-invalid]="clientRut && !isRutValid"
+                required
+              />
+              <span *ngIf="clientRut && !isRutValid" class="field-error">Ingresa un RUT válido (ej: 12.345.678-9)</span>
             </div>
             <div>
-              <label class="field-label" for="clientPhone">Teléfono</label>
-              <input id="clientPhone" name="phone" type="tel" [(ngModel)]="phone" placeholder="+56 9 0000 0000" class="field-input" />
+              <label class="field-label" for="clientPhone">Teléfono móvil *</label>
+              <div class="phone-group" [class.input-invalid]="phoneDigits && !isPhoneValid">
+                <span class="phone-prefix">+56 9</span>
+                <input
+                  id="clientPhone"
+                  name="phoneDigits"
+                  type="tel"
+                  inputmode="numeric"
+                  [ngModel]="phoneDigits"
+                  (ngModelChange)="onPhoneInput($event)"
+                  placeholder="1234 5678"
+                  maxlength="9"
+                  class="phone-input"
+                  required
+                />
+              </div>
+              <span *ngIf="phoneDigits && !isPhoneValid" class="field-error">Ingresa los 8 dígitos de tu celular</span>
             </div>
           </div>
 
           <label class="field-label" for="clientEmail">Correo electrónico *</label>
           <input id="clientEmail" name="clientEmail" type="email" [(ngModel)]="clientEmail" placeholder="correo@cliente.cl" class="field-input" required />
 
+          <div class="two-cols">
+            <div>
+              <label class="field-label" for="clientRegion">Región *</label>
+              <select
+                id="clientRegion"
+                name="selectedRegionId"
+                [ngModel]="selectedRegionId"
+                (ngModelChange)="onRegionChange($event)"
+                class="field-input"
+              >
+                <option *ngFor="let r of regiones()" [value]="r.idRegion">
+                  {{ r.numeroRomano }} · {{ r.nombre }}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="clientCommune">Comuna *</label>
+              <select id="clientCommune" name="commune" [(ngModel)]="commune" class="field-input">
+                <option *ngFor="let c of comunas()" [value]="c.nombre">{{ c.nombre }}</option>
+              </select>
+            </div>
+          </div>
+
           <label class="field-label" for="clientAddress">Dirección de atención *</label>
           <input id="clientAddress" name="address" type="text" [(ngModel)]="address" placeholder="Calle, número y depto/oficina" class="field-input" required />
-
-          <label class="field-label" for="clientCommune">Comuna</label>
-          <select id="clientCommune" name="commune" [(ngModel)]="commune" class="field-input">
-            <option value="Santiago Centro">Santiago Centro</option>
-            <option value="Providencia">Providencia</option>
-            <option value="Las Condes">Las Condes</option>
-            <option value="Maipú">Maipú</option>
-            <option value="La Florida">La Florida</option>
-            <option value="Puente Alto">Puente Alto</option>
-          </select>
 
           <label class="field-label" for="clientNotes">Observaciones</label>
           <textarea id="clientNotes" name="notes" rows="2" [(ngModel)]="notes" placeholder="Indicaciones o horario sugerido..." class="field-input"></textarea>
 
-          <button type="submit" class="btn-primary btn-full" [disabled]="submitting() || !address.trim() || !clientEmail.trim()">
+          <button
+            type="submit"
+            class="btn-primary btn-full"
+            [disabled]="submitting() || !address.trim() || !clientEmail.trim() || !isRutValid || !isPhoneValid"
+          >
             {{ submitting() ? 'Procesando Orden de Compra...' : 'Confirmar Orden de Compra' }}
           </button>
         </form>
