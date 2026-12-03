@@ -555,18 +555,33 @@ export class PortalClienteComponent implements OnInit {
       }
     }
 
-    // 2. Envío real por SMTP (ms-notify vía BFF) al correo ingresado con el detalle de la visita y factura simulada.
-    const itemsResumen = lines.map((l) => `${l.quantity}x ${l.name} ($${l.subtotal.toLocaleString('es-CL')})`).join(', ');
+    // 2. Envío real por SMTP (ms-notify vía BFF) con la plantilla de Comprobante / Factura.
+    const fmtClp = (n: number) => `$${n.toLocaleString('es-CL')}`;
     const emailPayload = {
       emailTo: this.clientEmail.trim(),
-      subject: `DigitalFix — Orden de Compra ${orderId} y Comprobante ${invoiceNumber}`,
-      templateName: 'order-notification',
+      subject: `DigitalFix — Comprobante ${invoiceNumber} (${orderId})`,
+      templateName: 'purchase-invoice',
       workOrderId: numericOrderId,
       clientName: this.clientName.trim() || 'Cliente DigitalFix',
       templateAttributes: {
-        status: `CONFIRMADA · ${orderId} · Boleta/Factura ${invoiceNumber} · Total $${total.toLocaleString('es-CL')} (IVA incl.)`,
-        technicianName: `Por asignar · Detalle visita: ${itemsResumen}${this.notes.trim() ? ' · Obs: ' + this.notes.trim() : ''}`,
-        serviceAddress: `${this.address.trim()}, ${this.commune}, ${this.selectedRegionName} (Tel: ${this.formattedPhoneFull})`,
+        invoiceNumber,
+        orderId,
+        orderDate: new Date().toLocaleDateString('es-CL'),
+        clientRut: this.clientRut.trim(),
+        clientEmail: this.clientEmail.trim(),
+        clientPhone: this.formattedPhoneFull,
+        serviceAddress: `${this.address.trim()}, ${this.commune}, ${this.selectedRegionName}`,
+        notes: this.notes.trim(),
+        lines: lines.map((l) => ({
+          code: l.code,
+          name: l.name,
+          quantity: l.quantity,
+          unitPriceFormatted: fmtClp(l.unitPrice),
+          subtotalFormatted: fmtClp(l.subtotal),
+        })),
+        subtotalFormatted: fmtClp(subtotal),
+        ivaFormatted: fmtClp(iva),
+        totalFormatted: fmtClp(total),
       },
     };
 
