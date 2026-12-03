@@ -57,7 +57,7 @@ export class LoginComponent implements OnInit {
     ngOnInit(): void {
         if (this.authService.restoreClientSession()) {
             this.router
-                .navigateByUrl('/portal-cliente', { replaceUrl: true })
+                .navigateByUrl('/', { replaceUrl: true })
                 .finally(() => ocultarPantallaCarga());
             return;
         }
