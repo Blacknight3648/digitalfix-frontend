@@ -323,6 +323,16 @@ export class PortalClienteComponent implements OnInit {
     // Vitrina pública: servicios y repuestos activos van sin token (el BFF los permite sin sesión).
     const params = new HttpParams().set('soloActivos', 'true');
 
+    const token = this.authService.getClientToken();
+    const ordenesRequest = token
+      ? firstValueFrom(
+          this.plainHttp.get<Pagina<OrdenTrabajo>>(`${environment.bffUrl}/api/ordenes-trabajo`, {
+            headers,
+            params: new HttpParams().set('pagina', '0').set('tamano', '20'),
+          }),
+        )
+      : Promise.resolve(null);
+
     const [serviciosRes, repuestosRes, ordenesRes, regionesRes] = await Promise.allSettled([
       firstValueFrom(
         this.plainHttp.get<ServicioCatalogo[]>(`${environment.bffUrl}/api/servicios`, { params }),
@@ -330,12 +340,7 @@ export class PortalClienteComponent implements OnInit {
       firstValueFrom(
         this.plainHttp.get<Repuesto[]>(`${environment.bffUrl}/api/catalog/repuestos`, { params }),
       ),
-      firstValueFrom(
-        this.plainHttp.get<Pagina<OrdenTrabajo>>(`${environment.bffUrl}/api/ordenes-trabajo`, {
-          headers,
-          params: new HttpParams().set('pagina', '0').set('tamano', '20'),
-        }),
-      ),
+      ordenesRequest,
       firstValueFrom(
         this.plainHttp.get<Region[]>(`${environment.bffUrl}/api/regiones`),
       ),
