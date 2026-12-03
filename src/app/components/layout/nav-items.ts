@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
     { label: 'Auditoría', path: 'audit', icon: 'fact_check', roles: ['ADMIN', 'AUDITOR'], seccion: 'Operación' },
     // Administración: por ahora solo para el Superadmin.
     { label: 'Usuarios', path: 'usuarios', icon: 'manage_accounts', roles: ['SUPERADMIN'], seccion: 'Administración' },
+    { label: 'Técnicos', path: 'tecnicos', icon: 'build', roles: ['ADMIN', 'SUPERVISOR'], seccion: 'Administración' },
     { label: 'Servicios', path: 'servicios', icon: 'handyman', roles: ['SUPERADMIN'], seccion: 'Administración' },
     { label: 'Clientes', path: 'clientes', icon: 'groups', roles: ['SUPERADMIN'], seccion: 'Administración' },
     { label: 'Proveedores', path: 'proveedores', icon: 'local_shipping', roles: ['SUPERADMIN'], seccion: 'Administración' },

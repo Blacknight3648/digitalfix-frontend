@@ -1,0 +1,150 @@
+<div class="tecnicos-page">
+  <header class="page-head">
+    <div>
+      <h1>Técnicos y Emprendimientos Asociados</h1>
+      <p>
+        Registra técnicos o empresas colaboradoras sin requerir Entra ID. Sus datos sensibles se muestran protegidos y recibirán notificaciones en su correo oficial.
+      </p>
+    </div>
+    <button type="button" class="btn-secondary" (click)="cargarDatos()" [disabled]="cargando()">
+      <span class="material-icons">refresh</span>
+      <span>Actualizar</span>
+    </button>
+  </header>
+
+  @if (error()) {
+    <div class="alert-error">{{ error() }}</div>
+  }
+
+  <div class="layout-grid">
+    <!-- FORMULARIO REGISTRO TÉCNICO -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Agregar Técnico</h2>
+        <span class="badge-muted">Sin Entra ID</span>
+      </div>
+
+      <form (ngSubmit)="registrarTecnico()" class="form-stack">
+        <label class="field-label" for="tecNombre">Nombre o Razón Social *</label>
+        <input
+          id="tecNombre"
+          name="nombreRazonSocial"
+          type="text"
+          [(ngModel)]="nombreRazonSocial"
+          placeholder="Ej: Carlos Muñoz o ElectroServicios SpA"
+          class="field-input"
+          required
+        />
+
+        <label class="field-label" for="tecRun">RUN / RUT *</label>
+        <input
+          id="tecRun"
+          name="run"
+          type="text"
+          [ngModel]="run"
+          (ngModelChange)="onRunInput($event)"
+          placeholder="12.345.678-9"
+          maxlength="12"
+          class="field-input"
+          required
+        />
+        @if (run && !isRunValido) {
+          <span class="field-error">Ingresa un RUN/RUT válido (ej: 12.345.678-9)</span>
+        }
+
+        <label class="field-label" for="tecTelefono">Número de contacto *</label>
+        <div class="phone-group">
+          <span class="phone-prefix">+56 9</span>
+          <input
+            id="tecTelefono"
+            name="telefonoDigitos"
+            type="tel"
+            inputmode="numeric"
+            [ngModel]="telefonoDigitos"
+            (ngModelChange)="onTelefonoInput($event)"
+            placeholder="1234 5678"
+            maxlength="9"
+            class="phone-input"
+            required
+          />
+        </div>
+        @if (telefonoDigitos && !isTelefonoValido) {
+          <span class="field-error">Ingresa los 8 dígitos del número móvil</span>
+        }
+
+        <label class="field-label" for="tecCorreo">Correo oficial (notificaciones) *</label>
+        <input
+          id="tecCorreo"
+          name="correoOficial"
+          type="email"
+          [(ngModel)]="correoOficial"
+          placeholder="tecnico@empresa.cl"
+          class="field-input"
+          required
+        />
+
+        <label class="field-label" for="tecEsp">Especialidad (opcional)</label>
+        <input
+          id="tecEsp"
+          name="especialidad"
+          type="text"
+          [(ngModel)]="especialidad"
+          placeholder="Ej: Tableros TDA, Certificación SEC"
+          class="field-input"
+        />
+
+        <button
+          type="submit"
+          class="btn-primary"
+          [disabled]="guardando() || !nombreRazonSocial.trim() || !isRunValido || !isTelefonoValido || !correoOficial.trim()"
+        >
+          {{ guardando() ? 'Registrando...' : 'Registrar técnico' }}
+        </button>
+      </form>
+    </section>
+
+    <!-- LISTADO DE TÉCNICOS -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Técnicos Registrados ({{ tecnicos().length }})</h2>
+        <span class="badge-muted">Datos protegidos</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="tec-table">
+          <thead>
+            <tr>
+              <th>Nombre / Razón Social</th>
+              <th>RUN (protegido)</th>
+              <th>Contacto</th>
+              <th>Correo oficial</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of tecnicos(); track t.id) {
+              <tr>
+                <td>
+                  <strong>{{ t.nombre }} {{ t.apellido }}</strong>
+                  <div class="sub-text">{{ especialidadDe(t.email) }}</div>
+                </td>
+                <td class="mono">{{ runEnmascarado(t.email) }}</td>
+                <td>{{ t.telefono || '-' }}</td>
+                <td>{{ t.email }}</td>
+                <td>
+                  <button type="button" class="btn-danger-sm" (click)="darDeBaja(t)">Dar de baja</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="empty-cell">
+                  Todavía no hay técnicos registrados con rol TECNICO. Agrega el primero a la izquierda para asignarlo en Cuadrillas.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>

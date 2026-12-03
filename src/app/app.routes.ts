@@ -68,6 +68,12 @@ export const routes: Routes = [
                 data: { title: 'Usuarios', roles: ['SUPERADMIN'] },
             },
             {
+                path: 'tecnicos',
+                loadComponent: () => import('@components/pages/14-tecnicos/tecnicos.component').then((m) => m.TecnicosComponent),
+                canActivate: [roleGuard],
+                data: { title: 'Técnicos', roles: ['ADMIN', 'SUPERVISOR'] },
+            },
+            {
                 path: 'servicios',
                 loadComponent: () => import('@components/pages/5-servicios/servicios.component').then((m) => m.ServiciosComponent),
                 canActivate: [roleGuard],
