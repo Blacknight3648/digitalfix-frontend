@@ -8,7 +8,11 @@ export class ClientJwtInterceptor implements HttpInterceptor {
   private readonly authService = inject(AuthService);
 
   intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
-    if (req.url.includes('/api/v1/auth/')) {
+    if (
+      req.url.includes('/api/v1/auth/') ||
+      req.url.includes('/api/v1/public/') ||
+      (req.method === 'GET' && (req.url.includes('/api/regiones') || req.url.includes('soloActivos=true')))
+    ) {
       return next.handle(req);
     }
 
