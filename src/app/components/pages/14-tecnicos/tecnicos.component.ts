@@ -193,3 +193,4 @@ export class TecnicosComponent implements OnInit {
     }
   }
 }
+

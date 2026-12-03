@@ -42,6 +42,9 @@
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   padding: 18px;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .card-head {
@@ -129,6 +132,7 @@
 .tec-table {
   width: 100%;
   min-width: 0 !important;
+  margin: 0 !important;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -138,6 +142,8 @@
   padding: 10px 8px;
   border-bottom: 1px solid #e2e8f0;
   text-align: left;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .tec-table th {
@@ -212,3 +218,4 @@
   color: #b91c1c;
   font-size: 13px;
 }
+

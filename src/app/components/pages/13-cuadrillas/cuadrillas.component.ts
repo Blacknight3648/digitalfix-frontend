@@ -27,7 +27,6 @@ export class CuadrillasComponent implements OnInit {
   readonly cuadrillas = signal<CuadrillaResumen[]>([]);
   readonly usuarios = signal<UsuarioSistema[]>([]);
   readonly roles = signal<RolSistema[]>([]);
-  readonly soloTecnicos = signal(false);
 
   // Formulario nueva cuadrilla
   nombreCuadrilla = '';
@@ -37,13 +36,11 @@ export class CuadrillasComponent implements OnInit {
   // Selección rápida para agregar miembro a cuadrilla existente
   miembroPorAgregar: Record<number, number | null> = {};
 
-  readonly profesionalesDisponibles = computed(() => {
-    const activos = this.usuarios().filter((u) => u.estado?.toUpperCase() !== 'INACTIVO');
-    if (this.soloTecnicos()) {
-      return activos.filter((u) => u.codigoRol?.toUpperCase() === 'TECNICO');
-    }
-    return activos;
-  });
+  readonly tecnicosDisponibles = computed(() =>
+    this.usuarios().filter(
+      (u) => u.estado?.toUpperCase() !== 'INACTIVO' && u.codigoRol?.toUpperCase() === 'TECNICO',
+    ),
+  );
 
   ngOnInit(): void {
     this.cargarTodo();
@@ -61,9 +58,8 @@ export class CuadrillasComponent implements OnInit {
         this.cuadrillas.set(cuadrillas);
         this.usuarios.set(usuarios);
         this.roles.set(roles);
-        if (!this.idTecnicoLider && usuarios.length > 0) {
-          const tecnico = usuarios.find((u) => u.codigoRol?.toUpperCase() === 'TECNICO') ?? usuarios[0];
-          this.idTecnicoLider = tecnico.id;
+        if (!this.idTecnicoLider && this.tecnicosDisponibles().length > 0) {
+          this.idTecnicoLider = this.tecnicosDisponibles()[0].id;
         }
         this.cargando.set(false);
       },
@@ -122,7 +118,7 @@ export class CuadrillasComponent implements OnInit {
 
   disponiblesParaCuadrilla(c: CuadrillaResumen): UsuarioSistema[] {
     const existentes = new Set(c.miembros ?? []);
-    return this.profesionalesDisponibles().filter((u) => !existentes.has(u.id));
+    return this.tecnicosDisponibles().filter((u) => !existentes.has(u.id));
   }
 
   agregarMiembro(c: CuadrillaResumen): void {
@@ -158,3 +154,4 @@ export class CuadrillasComponent implements OnInit {
     });
   }
 }
+
