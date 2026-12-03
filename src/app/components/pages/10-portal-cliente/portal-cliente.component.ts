@@ -292,9 +292,7 @@ export class PortalClienteComponent implements OnInit {
     const headers = this.authHeaders();
     try {
       const dbComunas = await firstValueFrom(
-        this.plainHttp.get<Comuna[]>(`${environment.bffUrl}/api/regiones/${this.selectedRegionId}/comunas`, {
-          headers,
-        }),
+        this.plainHttp.get<Comuna[]>(`${environment.bffUrl}/api/regiones/${this.selectedRegionId}/comunas`),
       );
       if (Array.isArray(dbComunas) && dbComunas.length > 0) {
         this.comunas.set(dbComunas);
@@ -339,7 +337,7 @@ export class PortalClienteComponent implements OnInit {
         }),
       ),
       firstValueFrom(
-        this.plainHttp.get<Region[]>(`${environment.bffUrl}/api/regiones`, { headers }),
+        this.plainHttp.get<Region[]>(`${environment.bffUrl}/api/regiones`),
       ),
     ]);
 
@@ -596,8 +594,8 @@ export class PortalClienteComponent implements OnInit {
         invoiceNumber = `F-${String(created.idOrdenTrabajo).padStart(6, '0')}`;
       }
       this.backendConnected.set(true);
-    } catch {
-      // Continúa con envío del comprobante al correo ingresado
+    } catch (err) {
+      console.error('[PortalCliente] Error registrando OT en ms-workorders:', err);
     }
 
     // 2. Envío real por SMTP (ms-notify vía BFF) con la plantilla de Comprobante / Factura.
