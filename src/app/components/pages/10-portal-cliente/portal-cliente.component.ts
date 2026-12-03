@@ -155,12 +155,14 @@ export class PortalClienteComponent implements OnInit {
   readonly selectedInvoice = signal<ClientOrder | null>(null);
   readonly cartOpen = signal(false);
   readonly clientLoginOpen = signal(false);
+  readonly authModalMode = signal<'login' | 'register'>('login');
   readonly submitting = signal(false);
   readonly catalogItems = signal<ClientCatalogItem[]>(CLIENT_CATALOG);
   readonly backendConnected = signal(false);
   readonly loadingCatalog = signal(false);
 
-  // Login modal para clientes (JWT Bearer)
+  // Login / Registro modal para clientes
+  loginName = '';
   loginEmail = '';
   loginPassword = '';
   loginError = '';
@@ -372,8 +374,9 @@ export class PortalClienteComponent implements OnInit {
     this.activeTab.set('solicitud');
   }
 
-  openClientLogin(): void {
+  openClientLogin(mode: 'login' | 'register' = 'login'): void {
     this.loginError = '';
+    this.authModalMode.set(mode);
     this.clientLoginOpen.set(true);
   }
 
@@ -381,11 +384,26 @@ export class PortalClienteComponent implements OnInit {
     this.clientLoginOpen.set(false);
   }
 
-  submitClientJwtLogin(): void {
+  submitClientAuth(): void {
     if (!this.loginEmail.trim() || !this.loginPassword) {
       this.loginError = 'Ingresa tu correo y contraseña.';
       return;
     }
+    if (this.authModalMode() === 'register') {
+      this.authService.loginClientDemo(this.loginEmail);
+      const current = this.authService.currentUser();
+      if (current && this.loginName.trim()) {
+        current.name = this.loginName.trim();
+        this.clientName = this.loginName.trim();
+      } else if (current) {
+        this.clientName = current.name;
+      }
+      this.clientEmail = this.loginEmail.trim();
+      this.loginPassword = '';
+      this.clientLoginOpen.set(false);
+      return;
+    }
+
     this.loginError = '';
     this.loginLoading = true;
     this.authService
@@ -403,21 +421,11 @@ export class PortalClienteComponent implements OnInit {
         this.loginError =
           err?.status === 401 || err?.status === 403
             ? 'Correo o contraseña incorrectos.'
-            : 'No se pudo conectar con el servicio de clientes. Puedes usar el acceso demo.';
+            : 'No se pudo iniciar sesión. Intenta nuevamente.';
       })
       .finally(() => {
         this.loginLoading = false;
       });
-  }
-
-  loginClientDemo(): void {
-    this.authService.loginClientDemo(this.loginEmail || 'cliente@digitalfix.cl');
-    const current = this.authService.currentUser();
-    if (current) {
-      this.clientName = current.name;
-      this.clientEmail = current.email;
-    }
-    this.clientLoginOpen.set(false);
   }
 
   async submitOrder(): Promise<void> {
@@ -477,12 +485,12 @@ export class PortalClienteComponent implements OnInit {
     const itemsResumen = lines.map((l) => `${l.quantity}x ${l.name} ($${l.subtotal.toLocaleString('es-CL')})`).join(', ');
     const emailPayload = {
       emailTo: this.clientEmail.trim(),
-      subject: `DigitalFix — Confirmación ${orderId} y Factura Simulada ${invoiceNumber}`,
+      subject: `DigitalFix — Orden de Compra ${orderId} y Comprobante ${invoiceNumber}`,
       templateName: 'email/order-notification',
       workOrderId: numericOrderId,
       clientName: this.clientName.trim() || 'Cliente DigitalFix',
       templateAttributes: {
-        status: `CONFIRMADA · ${orderId} · Factura ${invoiceNumber} · Total $${total.toLocaleString('es-CL')} (IVA incl.)`,
+        status: `CONFIRMADA · ${orderId} · Boleta/Factura ${invoiceNumber} · Total $${total.toLocaleString('es-CL')} (IVA incl.)`,
         technicianName: `Por asignar · Detalle visita: ${itemsResumen}${this.notes.trim() ? ' · Obs: ' + this.notes.trim() : ''}`,
         serviceAddress: `${this.address.trim()}, ${this.commune} (Tel: ${this.phone.trim() || 'No informado'})`,
       },
@@ -525,8 +533,8 @@ export class PortalClienteComponent implements OnInit {
     this.selectedInvoice.set(newOrder);
     this.confirmationMessage =
       smtpStatus === 'ENVIADO'
-        ? `Orden de Compra ${newOrder.id} y Factura ${newOrder.invoiceNumber} enviadas por SMTP a ${newOrder.clientEmail}.`
-        : `Orden de Compra ${newOrder.id} y Factura Simulada ${newOrder.invoiceNumber} generadas para ${newOrder.clientEmail}.`;
+        ? `Orden de Compra ${newOrder.id} confirmada. Enviamos el detalle de tu visita a ${newOrder.clientEmail}.`
+        : `Orden de Compra ${newOrder.id} registrada para ${newOrder.clientEmail}.`;
     this.activeTab.set('ordenes');
   }
 

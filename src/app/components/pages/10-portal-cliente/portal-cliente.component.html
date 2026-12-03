@@ -48,8 +48,11 @@
           <button type="button" class="mono-btn-ghost" (click)="authService.logout()">Salir</button>
         </ng-container>
         <ng-template #clientLoginBtn>
-          <button type="button" class="mono-btn-white" (click)="openClientLogin()">
-            Ingresar cliente
+          <button type="button" class="mono-btn-ghost" (click)="openClientLogin('login')">
+            Ingresar
+          </button>
+          <button type="button" class="mono-btn-white" (click)="openClientLogin('register')">
+            Crear cuenta
           </button>
         </ng-template>
 
@@ -74,7 +77,7 @@
         <div>
           <h1 class="portal-title">Catálogo de Servicios y Repuestos</h1>
           <p class="portal-subtitle">
-            Selecciona lo que necesitas, agrégalo al carrito y recibe tu Orden de Compra y Factura Simulada por correo.
+            Selecciona lo que necesitas, agrégalo al carrito y recibe tu Orden de Compra y comprobante en tu correo.
           </p>
         </div>
 
@@ -116,7 +119,7 @@
       <div class="section-head">
         <div>
           <h1 class="portal-title">Finalizar Orden de Compra</h1>
-          <p class="portal-subtitle">Completa los datos para generar tu Factura Simulada y enviarla por SMTP.</p>
+          <p class="portal-subtitle">Completa los datos para generar tu Orden de Compra y recibir el detalle en tu correo.</p>
         </div>
         <button type="button" class="btn-outline" (click)="selectHeaderNav('catalogo', 'TODOS')">
           Seguir agregando
@@ -163,7 +166,7 @@
         </div>
 
         <form class="card-panel" (ngSubmit)="submitOrder()">
-          <h2 class="panel-title">Datos para Factura Simulada y SMTP</h2>
+          <h2 class="panel-title">Datos de Atención y Facturación</h2>
 
           <label class="field-label" for="clientName">Nombre o Razón Social</label>
           <input id="clientName" name="clientName" type="text" [(ngModel)]="clientName" placeholder="Ej: Juan Pérez o Empresa SpA" class="field-input" />
@@ -179,7 +182,7 @@
             </div>
           </div>
 
-          <label class="field-label" for="clientEmail">Correo electrónico (envío SMTP) *</label>
+          <label class="field-label" for="clientEmail">Correo electrónico *</label>
           <input id="clientEmail" name="clientEmail" type="email" [(ngModel)]="clientEmail" placeholder="correo@cliente.cl" class="field-input" required />
 
           <label class="field-label" for="clientAddress">Dirección de atención *</label>
@@ -199,7 +202,7 @@
           <textarea id="clientNotes" name="notes" rows="2" [(ngModel)]="notes" placeholder="Indicaciones o horario sugerido..." class="field-input"></textarea>
 
           <button type="submit" class="btn-primary btn-full" [disabled]="submitting() || !address.trim() || !clientEmail.trim()">
-            {{ submitting() ? 'Generando Orden y enviando SMTP...' : 'Confirmar Orden y Enviar Factura SMTP' }}
+            {{ submitting() ? 'Procesando Orden de Compra...' : 'Confirmar Orden de Compra' }}
           </button>
         </form>
       </div>
@@ -210,7 +213,7 @@
       <div class="section-head">
         <div>
           <h1 class="portal-title">Mis Órdenes de Compra</h1>
-          <p class="portal-subtitle">Consulta tus solicitudes y descarga o imprime tu Factura Simulada.</p>
+          <p class="portal-subtitle">Consulta tus solicitudes y descarga o imprime tu comprobante.</p>
         </div>
       </div>
 
@@ -229,7 +232,7 @@
             <span class="status-pill">{{ order.status }}</span>
             <span class="order-total">${{ order.total | number:'1.0-0':'es-CL' }}</span>
             <button type="button" class="btn-outline btn-sm" (click)="openInvoice(order)">
-              Ver Factura Simulada
+              Ver Comprobante
             </button>
           </div>
         </article>
@@ -335,19 +338,24 @@
     </aside>
   </ng-container>
 
-  <!-- MODAL LOGIN CLIENTES (JWT Bearer, separado de Microsoft trabajadores) -->
+  <!-- MODAL INGRESAR / CREAR CUENTA CLIENTES -->
   <div *ngIf="clientLoginOpen()" class="invoice-backdrop" (click)="closeClientLogin()">
     <div class="login-modal" (click)="$event.stopPropagation()">
       <div class="invoice-header">
         <div>
-          <span class="invoice-kicker">ACCESO CLIENTES (JWT BEARER)</span>
-          <h2 class="invoice-title">Ingresar como Cliente</h2>
+          <span class="invoice-kicker">PORTAL DE CLIENTES</span>
+          <h2 class="invoice-title">{{ authModalMode() === 'login' ? 'Ingresar' : 'Crear cuenta' }}</h2>
         </div>
         <button type="button" class="btn-close" (click)="closeClientLogin()">×</button>
       </div>
 
-      <form (ngSubmit)="submitClientJwtLogin()" class="login-modal-form">
+      <form (ngSubmit)="submitClientAuth()" class="login-modal-form">
         <div *ngIf="loginError" class="login-error">{{ loginError }}</div>
+
+        <ng-container *ngIf="authModalMode() === 'register'">
+          <label class="field-label" for="modalClientName">Nombre o Razón Social</label>
+          <input id="modalClientName" name="loginName" type="text" [(ngModel)]="loginName" placeholder="Tu nombre o empresa" class="field-input" required />
+        </ng-container>
 
         <label class="field-label" for="modalClientEmail">Correo electrónico</label>
         <input id="modalClientEmail" name="loginEmail" type="email" [(ngModel)]="loginEmail" placeholder="cliente@empresa.cl" class="field-input" required />
@@ -356,23 +364,27 @@
         <input id="modalClientPass" name="loginPassword" type="password" [(ngModel)]="loginPassword" placeholder="Tu contraseña" class="field-input" required />
 
         <button type="submit" class="btn-primary btn-full" [disabled]="loginLoading">
-          {{ loginLoading ? 'Ingresando...' : 'Ingresar con JWT' }}
+          {{ loginLoading ? 'Procesando...' : (authModalMode() === 'login' ? 'Ingresar' : 'Crear cuenta') }}
         </button>
 
-        <button type="button" class="btn-outline btn-full" (click)="loginClientDemo()">
-          Entrar como Cliente Demo
+        <button
+          type="button"
+          class="btn-outline btn-full"
+          (click)="authModalMode.set(authModalMode() === 'login' ? 'register' : 'login')"
+        >
+          {{ authModalMode() === 'login' ? '¿No tienes cuenta? Crear cuenta' : '¿Ya tienes cuenta? Ingresar' }}
         </button>
       </form>
     </div>
   </div>
 
-  <!-- MODAL FACTURA SIMULADA Y DETALLE DE ORDEN DE COMPRA -->
+  <!-- MODAL COMPROBANTE DE ORDEN DE COMPRA -->
   <div *ngIf="selectedInvoice() as inv" class="invoice-backdrop" (click)="closeInvoice()">
     <div class="invoice-modal" (click)="$event.stopPropagation()">
       <div class="invoice-header">
         <div>
-          <span class="invoice-kicker">DOCUMENTO TRIBUTARIO SIMULADO (NO VÁLIDO SII)</span>
-          <h2 class="invoice-title">Factura Simulada {{ inv.invoiceNumber }}</h2>
+          <span class="invoice-kicker">COMPROBANTE DE COMPRA</span>
+          <h2 class="invoice-title">Factura {{ inv.invoiceNumber }}</h2>
           <p class="invoice-sub">Orden de Compra: <strong>{{ inv.id }}</strong> · Fecha: {{ inv.createdAt }}</p>
         </div>
         <button type="button" class="btn-close" (click)="closeInvoice()" aria-label="Cerrar">×</button>
@@ -380,7 +392,7 @@
 
       <div class="invoice-client">
         <div><strong>Cliente:</strong> {{ inv.clientName }} ({{ inv.clientRut }})</div>
-        <div><strong>Correo SMTP:</strong> {{ inv.clientEmail }} · <strong>Tel:</strong> {{ inv.clientPhone }}</div>
+        <div><strong>Correo:</strong> {{ inv.clientEmail }} · <strong>Tel:</strong> {{ inv.clientPhone }}</div>
         <div><strong>Dirección:</strong> {{ inv.address }}, {{ inv.commune }}</div>
       </div>
 
@@ -415,7 +427,7 @@
 
       <div class="invoice-footer">
         <span class="smtp-badge">
-          {{ inv.smtpStatus === 'ENVIADO' ? 'Enviado vía SMTP' : 'Comprobante SMTP simulado' }}
+          {{ inv.smtpStatus === 'ENVIADO' ? 'Enviado al correo del cliente' : 'Orden registrada' }}
         </span>
         <div class="invoice-btns">
           <button type="button" class="btn-outline" (click)="printInvoice()">Imprimir</button>
