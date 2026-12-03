@@ -63,7 +63,11 @@ jobs:
         run: |
           ssh -o StrictHostKeyChecking=no -o ConnectTimeout=20 -o ServerAliveInterval=30 "$USER@$HOST" << 'EOF'
             set -e
-            cd ~/frontend/digitalfix-frontend
+            if [ -d ~/digitalfix-frontend ]; then
+              cd ~/digitalfix-frontend
+            else
+              cd ~/frontend/digitalfix-frontend
+            fi
             git fetch origin main
             git reset --hard origin/main
             docker compose build
