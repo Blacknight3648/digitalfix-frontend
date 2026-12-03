@@ -211,6 +211,7 @@ export class PortalClienteComponent implements OnInit {
   phoneDigits = '';
   address = '';
   selectedRegionId = 13;
+  selectedComunaId = 13101;
   commune = 'Santiago';
   notes = '';
   confirmationMessage = '';
@@ -288,6 +289,7 @@ export class PortalClienteComponent implements OnInit {
       );
       if (Array.isArray(dbComunas) && dbComunas.length > 0) {
         this.comunas.set(dbComunas);
+        this.selectedComunaId = dbComunas[0].idComuna;
         this.commune = dbComunas[0].nombre;
         return;
       }
@@ -296,7 +298,16 @@ export class PortalClienteComponent implements OnInit {
     }
     const local = CHILE_REGIONES_FALLBACK.find((r) => r.idRegion === this.selectedRegionId)?.comunas ?? [];
     this.comunas.set(local);
+    this.selectedComunaId = local[0]?.idComuna ?? 13101;
     this.commune = local[0]?.nombre ?? '';
+  }
+
+  onComunaChange(idComuna: number | string): void {
+    this.selectedComunaId = Number(idComuna);
+    const found = this.comunas().find((c) => c.idComuna === this.selectedComunaId);
+    if (found) {
+      this.commune = found.nombre;
+    }
   }
 
   async cargarDesdeMicroservicios(): Promise<void> {
@@ -526,33 +537,58 @@ export class PortalClienteComponent implements OnInit {
     const iva = this.cartIva();
     const total = this.cartTotal();
 
-    // 1. Si hay sesión activa, intentamos registrar también la OT en ms-workorders (vía BFF).
-    if (this.authService.getClientToken()) {
-      const serviceLines = this.cart().filter((c) => c.item.type === 'SERVICIO');
-      const orderPayload: CrearOrdenTrabajoPeticion = {
-        idCliente: 1,
-        observaciones: `OC ${orderId} | Cliente: ${this.clientName.trim() || 'Cliente DigitalFix'} (${this.clientEmail.trim()}) | Dir: ${this.address.trim()}, ${this.commune} | ${this.notes.trim()}`.trim(),
-        servicios: serviceLines.map((c) => ({
-          idServicio: c.item.id,
-          descripcionManoObra: `${c.quantity}x ${c.item.name}`,
-          precioManoObra: c.item.price * c.quantity,
+    // 1. Registrar pedido en ms-workorders (vía BFF público) para que aparezca en Órdenes de trabajo de empleados.
+    const rawAddr = this.address.trim();
+    const addrMatch = rawAddr.match(/^(.*?)\s+(\d+[A-Za-z0-9-]*)$/);
+    const calle = addrMatch ? addrMatch[1].trim() : rawAddr;
+    const numero = addrMatch ? addrMatch[2] : 'S/N';
+
+    const portalOrderPayload = {
+      codigoPedido: orderId,
+      cliente: {
+        rut: this.clientRut.trim(),
+        nombre: this.clientName.trim() || 'Cliente DigitalFix',
+        telefono: this.formattedPhoneFull.replace(/\s+/g, ''),
+        email: this.clientEmail.trim(),
+      },
+      direccion: {
+        idComuna: this.selectedComunaId,
+        calle,
+        numero,
+        detalle: null,
+        referencia: null,
+        codigoPostal: null,
+      },
+      servicios: this.cart()
+        .filter((c) => c.item.type === 'SERVICIO')
+        .map((c) => c.item.id),
+      repuestos: this.cart()
+        .filter((c) => c.item.type === 'REPUESTO')
+        .map((c) => ({
+          idRepuesto: c.item.id >= 100000 ? c.item.id - 100000 : c.item.id,
+          codigo: c.item.code,
+          nombre: c.item.name,
+          cantidad: c.quantity,
         })),
-      };
-      try {
-        const created = await firstValueFrom(
-          this.plainHttp.post<OrdenTrabajo>(`${environment.bffUrl}/api/ordenes-trabajo`, orderPayload, {
-            headers: this.authHeaders(),
-          }),
-        );
-        if (created?.idOrdenTrabajo) {
-          numericOrderId = created.idOrdenTrabajo;
-          orderId = `OT-${created.idOrdenTrabajo}`;
-          invoiceNumber = `F-${String(created.idOrdenTrabajo).padStart(6, '0')}`;
-        }
-        this.backendConnected.set(true);
-      } catch {
-        // Continúa con envío SMTP directo al correo ingresado
+      horarioPreferido: 'Bloque estándar (2 a 4 hrs)',
+      notas: this.notes.trim() || null,
+    };
+
+    try {
+      const created = await firstValueFrom(
+        this.plainHttp.post<{ idOrdenTrabajo?: number }>(
+          `${environment.bffUrl}/api/v1/public/ordenes-trabajo`,
+          portalOrderPayload,
+        ),
+      );
+      if (created?.idOrdenTrabajo) {
+        numericOrderId = created.idOrdenTrabajo;
+        orderId = `OT-${created.idOrdenTrabajo}`;
+        invoiceNumber = `F-${String(created.idOrdenTrabajo).padStart(6, '0')}`;
       }
+      this.backendConnected.set(true);
+    } catch {
+      // Continúa con envío del comprobante al correo ingresado
     }
 
     // 2. Envío real por SMTP (ms-notify vía BFF) con la plantilla de Comprobante / Factura.

@@ -230,8 +230,14 @@
             </div>
             <div>
               <label class="field-label" for="clientCommune">Comuna *</label>
-              <select id="clientCommune" name="commune" [(ngModel)]="commune" class="field-input">
-                <option *ngFor="let c of comunas()" [value]="c.nombre">{{ c.nombre }}</option>
+              <select
+                id="clientCommune"
+                name="selectedComunaId"
+                [ngModel]="selectedComunaId"
+                (ngModelChange)="onComunaChange($event)"
+                class="field-input"
+              >
+                <option *ngFor="let c of comunas()" [value]="c.idComuna">{{ c.nombre }}</option>
               </select>
             </div>
           </div>
