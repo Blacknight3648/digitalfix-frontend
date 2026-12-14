@@ -8,6 +8,7 @@ import {
     catchError,
     distinctUntilChanged,
     exhaustMap,
+    forkJoin,
     fromEvent,
     map,
     merge,
@@ -27,6 +28,12 @@ import { mensajeDeError } from '@utils/mensaje-error';
 import { APP_ROLE_LABEL, AppRole, hasRoleAccess } from '@models/user.model';
 import { AuthService } from '@contexts/auth/auth.service';
 import { DashboardService } from '../../services/dashboard.service';
+import { PuertoOrdenesTrabajo } from '@remote/service/ordenes-trabajo/servicio-ordenes-trabajo.port';
+import { ServicioCuadrillas } from '@remote/service/ordenes-trabajo/servicio-cuadrillas.service';
+import { ServicioRepuestos } from '@remote/service/catalogo/servicio-repuestos.service';
+import { CuadrillaResumen, OrdenTrabajo } from '@remote/dto/orden-trabajo.dto';
+import { Repuesto } from '@remote/dto/repuesto.dto';
+import { CLASE_CSS_ESTADO_ORDEN, ETIQUETA_ESTADO_ORDEN } from '@models/orden-trabajo.model';
 
 // 30 s: los KPIs son de las últimas 24 h, no cambian segundo a segundo, y cada
 // consulta pasa por BFF → ms-report → Oracle en OCI.
@@ -43,17 +50,25 @@ const KPI_RANGE = 'last24h';
 export class DashboardComponent implements OnInit {
     private readonly authService = inject(AuthService);
     private readonly dashboardService = inject(DashboardService);
+    private readonly servicioOrdenes = inject(PuertoOrdenesTrabajo);
+    private readonly servicioCuadrillas = inject(ServicioCuadrillas);
+    private readonly servicioRepuestos = inject(ServicioRepuestos);
     private readonly destroyRef = inject(DestroyRef);
     private readonly platformId = inject(PLATFORM_ID);
     private readonly refrescar$ = new Subject<void>();
 
     readonly etiquetaRol = APP_ROLE_LABEL;
+    readonly etiquetaEstado = ETIQUETA_ESTADO_ORDEN;
+    readonly claseCssEstado = CLASE_CSS_ESTADO_ORDEN;
     readonly intervaloSegundos = POLLING_INTERVAL_MS / 1000;
     readonly puedeVerKpis$ = toObservable(
         computed(() => hasRoleAccess(this.authService.currentUser()?.role, ['ADMIN', 'SUPERVISOR'])),
     ).pipe(distinctUntilChanged());
 
     kpis: KpiResponse | null = null;
+    ordenesRecientes: OrdenTrabajo[] = [];
+    cuadrillas: CuadrillaResumen[] = [];
+    repuestos: Repuesto[] = [];
     cargando = false;
     mensajeError = '';
     ultimaActualizacion: Date | null = null;
@@ -96,9 +111,19 @@ export class DashboardComponent implements OnInit {
                         // cancela la consulta en curso para lanzar otra; espera a que termine.
                         exhaustMap(() => {
                             this.cargando = true;
-                            return this.dashboardService.getKpis(KPI_RANGE).pipe(
-                                tap((data) => {
-                                    this.kpis = data;
+                            return forkJoin({
+                                kpis: this.dashboardService.getKpis(KPI_RANGE),
+                                ordenes: this.servicioOrdenes.listar({ pagina: 1, tamano: 20 }).pipe(catchError(() => of(null))),
+                                cuadrillas: this.servicioCuadrillas.listar().pipe(catchError(() => of([] as CuadrillaResumen[]))),
+                                repuestos: this.servicioRepuestos.listar(true).pipe(catchError(() => of([] as Repuesto[]))),
+                            }).pipe(
+                                tap(({ kpis, ordenes, cuadrillas, repuestos }) => {
+                                    this.kpis = kpis;
+                                    this.ordenesRecientes = (ordenes?.contenido ?? [])
+                                        .filter((o) => o.estado !== 'CERRADA' && o.estado !== 'CANCELADA')
+                                        .slice(0, 5);
+                                    this.cuadrillas = cuadrillas;
+                                    this.repuestos = repuestos;
                                     this.mensajeError = '';
                                     this.ultimaActualizacion = new Date();
                                     this.cargando = false;
@@ -141,6 +166,32 @@ export class DashboardComponent implements OnInit {
 
     get totalOrdenesActivas(): number {
         return this.desgloseEstados.reduce((acc, item) => acc + item.cantidad, 0);
+    }
+
+    get ordenesSinAsignar(): number {
+        const conteo = normalizarConteoEstados(this.kpis?.activeStatusCount);
+        return conteo['CREADA'] ?? 0;
+    }
+
+    get ordenesEnTerreno(): number {
+        const conteo = normalizarConteoEstados(this.kpis?.activeStatusCount);
+        return (conteo['EN_DESPLAZAMIENTO'] ?? 0) + (conteo['EN_EJECUCION'] ?? 0);
+    }
+
+    get facturableActivoConIva(): number {
+        return this.ordenesRecientes.reduce((acc, o) => acc + Math.round((o.totalManoObra || 0) * 1.19), 0);
+    }
+
+    get cuadrillasDisponibles(): number {
+        return this.cuadrillas.filter((c) => c.estado === 'DISPONIBLE').length;
+    }
+
+    get repuestosStockBajo(): number {
+        return this.repuestos.filter((r) => r.stockDisponible <= r.stockMinimo).length;
+    }
+
+    conIva(neto: number): number {
+        return Math.round((neto || 0) * 1.19);
     }
 
     get tiempoResolucionFormateado(): string {

@@ -538,3 +538,138 @@
     padding: 18px 16px 22px;
   }
 }
+
+/* Extensiones empresariales (Defontana/Odoo clarity) */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kpi-card--revenue {
+  border-top: 3px solid #0f766e;
+}
+
+.kpi-icon--revenue {
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.ops-split-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.health-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.health-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--borde);
+  background: #f8fafc;
+}
+
+.health-item.health-warn {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.health-label {
+  display: block;
+  font-size: 12px;
+  color: var(--texto-secundario);
+}
+
+.health-val {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--texto);
+}
+
+.health-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--primario);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.recent-orders-panel {
+  margin-top: 16px;
+}
+
+.compact-table-wrap {
+  overflow-x: auto;
+}
+
+.compact-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.compact-table th,
+.compact-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--borde);
+  text-align: left;
+}
+
+.compact-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-tenue);
+  background: #f8fafc;
+}
+
+.compact-table .text-right {
+  text-align: right;
+}
+
+.compact-table .text-center {
+  text-align: center;
+}
+
+.mono-col {
+  font-family: monospace;
+  font-weight: 700;
+  color: var(--primario);
+}
+
+.client-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.client-cell span {
+  font-size: 11px;
+  color: var(--texto-tenue);
+}
+
+@media (max-width: 1200px) {
+  .kpi-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid--4 {
+    grid-template-columns: 1fr;
+  }
+}

@@ -69,8 +69,8 @@
         <span>Consultando KPIs en digitalfix-ms-report…</span>
       </div>
     } @else {
-      <!-- 3 Tarjetas métricas superiores destacadas -->
-      <section class="kpi-grid" aria-label="Indicadores operativos clave">
+      <!-- 4 Tarjetas métricas superiores destacadas (estilo empresarial Defontana/Odoo) -->
+      <section class="kpi-grid kpi-grid--4" aria-label="Indicadores operativos clave">
         <article class="kpi-card kpi-card--primary">
           <div class="kpi-top">
             <span class="kpi-label">Órdenes por hora</span>
@@ -78,7 +78,7 @@
               <span class="material-icons" aria-hidden="true">speed</span>
             </span>
           </div>
-          <div class="kpi-value">
+          <div class="kpi-value tabular-nums">
             {{ kpis ? (kpis.ordersPerHour | number:'1.1-1') : '—' }}
             <span class="kpi-unit">/ h</span>
           </div>
@@ -89,41 +89,93 @@
 
         <article class="kpi-card kpi-card--resolution">
           <div class="kpi-top">
-            <span class="kpi-label">Tiempo promedio de resolución</span>
+            <span class="kpi-label">Tiempo promedio resolución</span>
             <span class="kpi-icon kpi-icon--resolution">
               <span class="material-icons" aria-hidden="true">timer</span>
             </span>
           </div>
-          <div class="kpi-value">
+          <div class="kpi-value tabular-nums">
             {{ kpis ? tiempoResolucionFormateado : '—' }}
           </div>
           <p class="kpi-meta">
             @if (kpis) {
-              {{ kpis.avgResolutionTimeMinutes | number:'1.1-1' }} min promedio (Creada → Cerrada)
+              {{ kpis.avgResolutionTimeMinutes | number:'1.1-1' }} min (Creada → Cerrada)
             } @else {
-              Ciclo completo desde creación hasta cierre
+              Ciclo completo hasta cierre
             }
           </p>
         </article>
 
         <article class="kpi-card kpi-card--active">
           <div class="kpi-top">
-            <span class="kpi-label">Órdenes activas en operación</span>
+            <span class="kpi-label">Órdenes activas</span>
             <span class="kpi-icon kpi-icon--active">
               <span class="material-icons" aria-hidden="true">engineering</span>
             </span>
           </div>
-          <div class="kpi-value">
+          <div class="kpi-value tabular-nums">
             {{ kpis ? (totalOrdenesActivas | number) : '—' }}
           </div>
           <p class="kpi-meta">
-            En curso entre creación, ruta y ejecución en terreno
+            {{ ordenesEnTerreno }} en ruta o ejecución en terreno
+          </p>
+        </article>
+
+        <article class="kpi-card kpi-card--revenue">
+          <div class="kpi-top">
+            <span class="kpi-label">Cartera activa (IVA incl.)</span>
+            <span class="kpi-icon kpi-icon--revenue">
+              <span class="material-icons" aria-hidden="true">payments</span>
+            </span>
+          </div>
+          <div class="kpi-value tabular-nums">
+            ${{ facturableActivoConIva | number:'1.0-0':'es-CL' }}
+          </div>
+          <p class="kpi-meta">
+            Mano de obra en órdenes abiertas
           </p>
         </article>
       </section>
 
-      <!-- Panel desglose de estados activos -->
-      <section class="status-panel" aria-label="Desglose de estados activos">
+      <!-- Fila operativa: Salud del negocio + Desglose de estados -->
+      <div class="ops-split-grid">
+        <section class="status-panel ops-health-panel" aria-label="Atención operativa requerida">
+          <div class="status-panel-header">
+            <div>
+              <h3>Salud operativa</h3>
+              <p>Cuellos de botella y capacidad de atención</p>
+            </div>
+          </div>
+
+          <div class="health-list">
+            <div class="health-item" [class.health-warn]="ordenesSinAsignar > 0">
+              <div>
+                <span class="health-label">Órdenes sin asignar</span>
+                <strong class="health-val tabular-nums">{{ ordenesSinAsignar }}</strong>
+              </div>
+              <a routerLink="/home" class="health-link">Asignar →</a>
+            </div>
+
+            <div class="health-item">
+              <div>
+                <span class="health-label">Cuadrillas disponibles</span>
+                <strong class="health-val tabular-nums">{{ cuadrillasDisponibles }} / {{ cuadrillas.length }}</strong>
+              </div>
+              <a routerLink="/cuadrillas" class="health-link">Ver cuadrillas →</a>
+            </div>
+
+            <div class="health-item" [class.health-warn]="repuestosStockBajo > 0">
+              <div>
+                <span class="health-label">Repuestos con stock crítico</span>
+                <strong class="health-val tabular-nums">{{ repuestosStockBajo }}</strong>
+              </div>
+              <a routerLink="/catalog" class="health-link">Revisar stock →</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel desglose de estados activos -->
+        <section class="status-panel" aria-label="Desglose de estados activos">
         <div class="status-panel-header">
           <div>
             <h3>Desglose de estados activos</h3>
@@ -169,6 +221,56 @@
           <p class="empty-active-hint">
             No hay órdenes activas registradas en este momento.
           </p>
+        }
+      </section>
+      </div>
+
+      <!-- Tabla compacta de últimas órdenes activas (Defontana style) -->
+      <section class="status-panel recent-orders-panel" aria-label="Últimas órdenes activas">
+        <div class="status-panel-header">
+          <div>
+            <h3>Últimas órdenes activas</h3>
+            <p>Seguimiento rápido de atención e ingreso</p>
+          </div>
+          <a routerLink="/home" class="btn-secondary btn-sm link-btn">Ver todas las órdenes →</a>
+        </div>
+
+        @if (ordenesRecientes.length > 0) {
+          <div class="compact-table-wrap">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Orden</th>
+                  <th>Cliente</th>
+                  <th>Cuadrilla</th>
+                  <th class="text-center">Estado</th>
+                  <th class="text-right">Total (IVA incl.)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ot of ordenesRecientes; track ot.idOrdenTrabajo) {
+                  <tr>
+                    <td class="mono-col">#{{ ot.idOrdenTrabajo }}</td>
+                    <td>
+                      <div class="client-cell">
+                        <strong>{{ ot.cliente.nombreCompleto }}</strong>
+                        <span>{{ ot.cliente.rut }}</span>
+                      </div>
+                    </td>
+                    <td>{{ ot.cuadrilla?.nombre || 'Sin asignar' }}</td>
+                    <td class="text-center">
+                      <span class="badge" [class]="claseCssEstado[ot.estado]">{{ etiquetaEstado[ot.estado] }}</span>
+                    </td>
+                    <td class="text-right tabular-nums">
+                      <strong>${{ conIva(ot.totalManoObra) | number:'1.0-0':'es-CL' }}</strong>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="empty-active-hint">No hay órdenes abiertas para mostrar.</p>
         }
       </section>
     }

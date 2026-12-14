@@ -23,6 +23,8 @@ export class CuadrillasComponent implements OnInit {
 
   readonly cargando = signal(false);
   readonly guardando = signal(false);
+  readonly modalAbierto = signal(false);
+  readonly filtro = signal('');
   readonly error = signal('');
   readonly cuadrillas = signal<CuadrillaResumen[]>([]);
   readonly usuarios = signal<UsuarioSistema[]>([]);
@@ -41,6 +43,25 @@ export class CuadrillasComponent implements OnInit {
       (u) => u.estado?.toUpperCase() !== 'INACTIVO' && u.codigoRol?.toUpperCase() === 'TECNICO',
     ),
   );
+
+  readonly cuadrillasFiltradas = computed(() => {
+    const q = this.filtro().trim().toLowerCase();
+    if (!q) return this.cuadrillas();
+    return this.cuadrillas().filter((c) => {
+      const nombre = c.nombre.toLowerCase();
+      const lider = this.nombreUsuario(c.idTecnicoLider).toLowerCase();
+      return nombre.includes(q) || lider.includes(q);
+    });
+  });
+
+  abrirModal(): void {
+    this.error.set('');
+    this.modalAbierto.set(true);
+  }
+
+  cerrarModal(): void {
+    this.modalAbierto.set(false);
+  }
 
   ngOnInit(): void {
     this.cargarTodo();
@@ -108,6 +129,7 @@ export class CuadrillasComponent implements OnInit {
           this.miembrosSeleccionados.clear();
           this.notificaciones.exito(`Cuadrilla "${creada.nombre}" creada.`);
           this.guardando.set(false);
+          this.modalAbierto.set(false);
         },
         error: (err) => {
           this.error.set(mensajeDeError(err, 'crear la cuadrilla'));

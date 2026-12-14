@@ -1,27 +1,116 @@
 <div class="cuadrillas-page">
   <header class="page-head">
-    <div>
+    <div class="page-head-text">
       <h1>Gestión de Cuadrillas</h1>
-      <p>Organiza tus equipos de técnicos en terreno para asignarlos a las órdenes de trabajo.</p>
+      <p>{{ cuadrillas().length }} cuadrillas registradas · Equipos técnicos para asignación en terreno</p>
     </div>
-    <button type="button" class="btn-secondary" (click)="cargarTodo()" [disabled]="cargando()">
-      <span class="material-icons">refresh</span>
-      <span>Actualizar</span>
-    </button>
+    <div class="page-head-actions">
+      <button class="btn-refresh" type="button" (click)="cargarTodo()" [disabled]="cargando()" aria-label="Actualizar" title="Actualizar">
+        <span class="material-icons" [class.rotating]="cargando()">refresh</span>
+      </button>
+      <button type="button" class="btn-primary" (click)="abrirModal()">
+        <span class="material-icons">group_add</span>
+        <span>Nueva cuadrilla</span>
+      </button>
+    </div>
   </header>
 
-  @if (error()) {
+  @if (error() && !modalAbierto()) {
     <div class="alert-error">{{ error() }}</div>
   }
 
-  <div class="layout-grid">
-    <!-- COLUMNA IZQUIERDA: PROFESIONALES DISPONIBLES + CREAR CUADRILLA -->
-    <div class="left-col">
-      <section class="card">
-        <div class="card-head">
-          <h2>Nueva Cuadrilla</h2>
-          <span class="badge-muted">ms-workorders</span>
+  <section class="panel">
+    <div class="toolbar">
+      <div class="search-box">
+        <span class="material-icons">search</span>
+        <input
+          type="search"
+          [ngModel]="filtro()"
+          (ngModelChange)="filtro.set($event)"
+          placeholder="Buscar por nombre de cuadrilla o técnico líder..."
+        />
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="crews-table">
+        <thead>
+          <tr>
+            <th>Cuadrilla</th>
+            <th>Técnico líder</th>
+            <th>Integrantes</th>
+            <th>Estado</th>
+            <th class="actions-col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of cuadrillasFiltradas(); track c.idCuadrilla) {
+            <tr>
+              <td>
+                <strong>{{ c.nombre }}</strong>
+                <div class="sub-text">{{ c.miembros.length }} integrantes</div>
+              </td>
+              <td>{{ nombreUsuario(c.idTecnicoLider) }}</td>
+              <td>
+                <div class="crew-members">
+                  @for (idTec of c.miembros; track idTec) {
+                    <span class="member-chip">
+                      <span>{{ nombreUsuario(idTec) }}</span>
+                      @if (idTec !== c.idTecnicoLider) {
+                        <button type="button" class="chip-remove" (click)="quitarMiembro(c, idTec)" title="Quitar">×</button>
+                      }
+                    </span>
+                  }
+                </div>
+                @if (disponiblesParaCuadrilla(c).length > 0) {
+                  <div class="add-member-row">
+                    <select [(ngModel)]="miembroPorAgregar[c.idCuadrilla]" class="field-input-sm">
+                      <option [ngValue]="null">+ Agregar técnico...</option>
+                      @for (u of disponiblesParaCuadrilla(c); track u.id) {
+                        <option [ngValue]="u.id">{{ u.nombre }} {{ u.apellido }}</option>
+                      }
+                    </select>
+                    <button type="button" class="btn-secondary-sm" (click)="agregarMiembro(c)" [disabled]="!miembroPorAgregar[c.idCuadrilla]">
+                      Agregar
+                    </button>
+                  </div>
+                }
+              </td>
+              <td>
+                <span class="status-pill" [class.in-field]="c.estado === 'EN_TERRENO'">{{ c.estado }}</span>
+              </td>
+              <td class="actions-col">
+                <button type="button" class="btn-danger-sm" (click)="eliminarCuadrilla(c)">Eliminar</button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="empty-cell">
+                Todavía no hay cuadrillas creadas. Haz clic en <strong>+ Nueva cuadrilla</strong> para crear la primera.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  @if (modalAbierto()) {
+    <div class="overlay" (click)="cerrarModal()">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-nueva-cuadrilla" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h3 id="titulo-nueva-cuadrilla">Nueva cuadrilla</h3>
+            <p class="modal-sub">Define un técnico líder y los integrantes del equipo en terreno.</p>
+          </div>
+          <button type="button" class="close-btn" (click)="cerrarModal()" aria-label="Cerrar">
+            <span class="material-icons">close</span>
+          </button>
         </div>
+
+        @if (error()) {
+          <div class="alert-error">{{ error() }}</div>
+        }
 
         <form (ngSubmit)="crearCuadrilla()" class="form-stack">
           <label class="field-label" for="nombreCuadrilla">Nombre de la cuadrilla *</label>
@@ -61,63 +150,14 @@
             }
           </div>
 
-          <button type="submit" class="btn-primary" [disabled]="guardando() || !nombreCuadrilla.trim() || !idTecnicoLider">
-            {{ guardando() ? 'Creando...' : 'Crear cuadrilla' }}
-          </button>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="cerrarModal()">Cancelar</button>
+            <button type="submit" class="btn-primary" [disabled]="guardando() || !nombreCuadrilla.trim() || !idTecnicoLider">
+              {{ guardando() ? 'Creando...' : 'Crear cuadrilla' }}
+            </button>
+          </div>
         </form>
-      </section>
+      </div>
     </div>
-
-    <!-- COLUMNA DERECHA: CUADRILLAS EXISTENTES -->
-    <section class="card">
-      <div class="card-head">
-        <h2>Cuadrillas Registradas ({{ cuadrillas().length }})</h2>
-      </div>
-
-      <div class="crews-list">
-        @for (c of cuadrillas(); track c.idCuadrilla) {
-          <article class="crew-card">
-            <div class="crew-top">
-              <div>
-                <h3>{{ c.nombre }}</h3>
-                <p class="crew-leader">Líder: <strong>{{ nombreUsuario(c.idTecnicoLider) }}</strong></p>
-              </div>
-              <div class="crew-actions">
-                <span class="status-pill">{{ c.estado }}</span>
-                <button type="button" class="btn-danger-sm" (click)="eliminarCuadrilla(c)">Eliminar</button>
-              </div>
-            </div>
-
-            <div class="crew-members">
-              @for (idTec of c.miembros; track idTec) {
-                <span class="member-chip">
-                  <span>{{ nombreUsuario(idTec) }} · {{ rolUsuario(idTec) }}</span>
-                  @if (idTec !== c.idTecnicoLider) {
-                    <button type="button" class="chip-remove" (click)="quitarMiembro(c, idTec)" title="Quitar">×</button>
-                  }
-                </span>
-              }
-            </div>
-
-            @if (disponiblesParaCuadrilla(c).length > 0) {
-              <div class="add-member-row">
-                <select [(ngModel)]="miembroPorAgregar[c.idCuadrilla]" class="field-input">
-                  <option [ngValue]="null">Agregar colaborador como técnico...</option>
-                  @for (u of disponiblesParaCuadrilla(c); track u.id) {
-                    <option [ngValue]="u.id">{{ u.nombre }} {{ u.apellido }} ({{ u.codigoRol }})</option>
-                  }
-                </select>
-                <button type="button" class="btn-secondary" (click)="agregarMiembro(c)" [disabled]="!miembroPorAgregar[c.idCuadrilla]">
-                  + Agregar
-                </button>
-              </div>
-            }
-          </article>
-        } @empty {
-          <p class="empty-text">Todavía no hay cuadrillas creadas. Crea la primera en el panel izquierdo.</p>
-        }
-      </div>
-    </section>
-  </div>
+  }
 </div>
-

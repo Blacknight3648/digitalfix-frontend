@@ -18,10 +18,23 @@ import { EstadoMenuService } from '../estado-menu.service';
 export class SidebarComponent {
     private readonly authService = inject(AuthService);
     readonly menu = inject(EstadoMenuService);
+    private readonly colapsadas = new Set<SeccionMenu>();
+
+    toggleSeccion(seccion: SeccionMenu): void {
+        if (this.colapsadas.has(seccion)) {
+            this.colapsadas.delete(seccion);
+        } else {
+            this.colapsadas.add(seccion);
+        }
+    }
+
+    estaColapsada(seccion: SeccionMenu): boolean {
+        return this.colapsadas.has(seccion);
+    }
 
     // El menú se arma por rol (sección 6 del enunciado): cada pantalla declara
     // qué roles pueden verla y aquí solo se filtra, sin duplicar esa lista.
-    // Agrupado por sección (Operación / Administración), sin secciones vacías.
+    // Agrupado por sección (Operación / Catálogo y Control / Administración), sin secciones vacías.
     get grupos(): { seccion: SeccionMenu; items: NavItem[] }[] {
         const role = this.authService.currentUser()?.role;
         const visibles = NAV_ITEMS.filter((item) => !role || hasRoleAccess(role, item.roles));

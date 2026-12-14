@@ -6,7 +6,16 @@
       @if (mensajesEnCuarentena) { · <strong class="text-alerta">{{ mensajesEnCuarentena }} en cuarentena</strong> }
     </p>
   </div>
-  <div class="page-head-actions">
+  <div class="page-head-actions" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+    <a href="http://localhost:8089" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none;">
+      <span class="material-icons" style="font-size:16px;">open_in_new</span> Kafka UI (:8089)
+    </a>
+    <a href="http://localhost:15672" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none;" title="Usuario: admin / admin123">
+      <span class="material-icons" style="font-size:16px;">open_in_new</span> RabbitMQ 1 (:15672)
+    </a>
+    <a href="http://localhost:15673" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none;" title="Usuario: admin / admin123">
+      <span class="material-icons" style="font-size:16px;">open_in_new</span> RabbitMQ 2 (:15673)
+    </a>
     <button class="btn-refresh" type="button" (click)="cargar()" [disabled]="cargando" aria-label="Actualizar" data-tip="Actualizar">
       <span class="material-icons" [class.rotating]="cargando">refresh</span>
     </button>

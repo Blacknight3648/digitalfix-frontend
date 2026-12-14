@@ -12,13 +12,26 @@
 
   <nav class="nav-list">
     @for (grupo of grupos; track grupo.seccion) {
-      <span class="nav-section">{{ grupo.seccion }}</span>
-      @for (item of grupo.items; track item.path) {
-        <a class="nav-link" [routerLink]="['/', item.path]" routerLinkActive="selected"
-          #rla="routerLinkActive" [attr.aria-current]="rla.isActive ? 'page' : null" [title]="item.label">
-          <span class="material-icons" aria-hidden="true">{{ item.icon }}</span>
-          <span class="nav-label">{{ item.label }}</span>
-        </a>
+      <button
+        type="button"
+        class="nav-section-btn"
+        (click)="toggleSeccion(grupo.seccion)"
+        [attr.aria-expanded]="!estaColapsada(grupo.seccion)"
+      >
+        <span class="nav-section">{{ grupo.seccion }}</span>
+        <span class="material-icons nav-chevron" [class.rotated]="estaColapsada(grupo.seccion)" aria-hidden="true">
+          expand_more
+        </span>
+      </button>
+      @if (!estaColapsada(grupo.seccion)) {
+        @for (item of grupo.items; track item.path) {
+          <a class="nav-link" [routerLink]="['/', item.path]" routerLinkActive="selected"
+            #rla="routerLinkActive" [attr.aria-current]="rla.isActive ? 'page' : null"
+            [title]="item.label" (click)="menu.cerrar()">
+            <span class="material-icons" aria-hidden="true">{{ item.icon }}</span>
+            <span class="nav-label">{{ item.label }}</span>
+          </a>
+        }
       }
     }
   </nav>

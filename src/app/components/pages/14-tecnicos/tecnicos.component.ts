@@ -32,6 +32,8 @@ export class TecnicosComponent implements OnInit {
   readonly cargando = signal(false);
   readonly guardando = signal(false);
   readonly reenviandoId = signal<number | null>(null);
+  readonly modalAbierto = signal(false);
+  readonly filtro = signal('');
   readonly error = signal('');
   readonly usuarios = signal<UsuarioSistema[]>([]);
   readonly roles = signal<RolSistema[]>([]);
@@ -51,6 +53,33 @@ export class TecnicosComponent implements OnInit {
       (u) => u.codigoRol?.toUpperCase() === 'TECNICO' && u.estado?.toUpperCase() !== 'INACTIVO',
     ),
   );
+
+  readonly tecnicosFiltrados = computed(() => {
+    const q = this.filtro().trim().toLowerCase();
+    if (!q) return this.tecnicos();
+    return this.tecnicos().filter((t) => {
+      const nombre = `${t.nombre} ${t.apellido}`.toLowerCase();
+      const email = (t.email || '').toLowerCase();
+      const rut = (this.metaPorEmail()[email]?.rut || '').toLowerCase();
+      const esp = this.especialidadDe(t.email).toLowerCase();
+      return nombre.includes(q) || email.includes(q) || rut.includes(q) || esp.includes(q);
+    });
+  });
+
+  abrirModal(): void {
+    this.error.set('');
+    this.modalAbierto.set(true);
+  }
+
+  cerrarModal(): void {
+    this.modalAbierto.set(false);
+  }
+
+  iniciales(t: UsuarioSistema): string {
+    const a = (t.nombre || 'T').trim().charAt(0);
+    const b = (t.apellido || '').trim().charAt(0);
+    return `${a}${b}`.toUpperCase() || 'T';
+  }
 
   get isRunValido(): boolean {
     return rutValido(this.run);
@@ -144,6 +173,7 @@ export class TecnicosComponent implements OnInit {
           this.especialidad = '';
           this.notificaciones.exito(`Técnico "${creado.nombre} ${creado.apellido}" registrado para notificaciones.`);
           this.guardando.set(false);
+          this.modalAbierto.set(false);
         },
         error: (err) => {
           this.error.set(mensajeDeError(err, 'registrar técnico'));
