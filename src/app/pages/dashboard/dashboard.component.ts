@@ -111,19 +111,10 @@ export class DashboardComponent implements OnInit {
                         // cancela la consulta en curso para lanzar otra; espera a que termine.
                         exhaustMap(() => {
                             this.cargando = true;
-                            return forkJoin({
-                                kpis: this.dashboardService.getKpis(KPI_RANGE),
-                                ordenes: this.servicioOrdenes.listar({ pagina: 1, tamano: 20 }).pipe(catchError(() => of(null))),
-                                cuadrillas: this.servicioCuadrillas.listar().pipe(catchError(() => of([] as CuadrillaResumen[]))),
-                                repuestos: this.servicioRepuestos.listar(true).pipe(catchError(() => of([] as Repuesto[]))),
-                            }).pipe(
-                                tap(({ kpis, ordenes, cuadrillas, repuestos }) => {
+                            // KPIs (ms-report, en memoria) se pintan apenas llegan sin esperar a Oracle (ms-workorders).
+                            const kpis$ = this.dashboardService.getKpis(KPI_RANGE).pipe(
+                                tap((kpis) => {
                                     this.kpis = kpis;
-                                    this.ordenesRecientes = (ordenes?.contenido ?? [])
-                                        .filter((o) => o.estado !== 'CERRADA' && o.estado !== 'CANCELADA')
-                                        .slice(0, 5);
-                                    this.cuadrillas = cuadrillas;
-                                    this.repuestos = repuestos;
                                     this.mensajeError = '';
                                     this.ultimaActualizacion = new Date();
                                     this.cargando = false;
@@ -134,6 +125,36 @@ export class DashboardComponent implements OnInit {
                                     return of(null);
                                 }),
                             );
+
+                            const ordenes$ = this.servicioOrdenes.listar({ pagina: 1, tamano: 10 }).pipe(
+                                tap((ordenes) => {
+                                    this.ordenesRecientes = (ordenes?.contenido ?? [])
+                                        .filter((o) => o.estado !== 'CERRADA' && o.estado !== 'CANCELADA')
+                                        .slice(0, 5);
+                                }),
+                                catchError(() => of(null)),
+                            );
+
+                            const cuadrillas$ = this.servicioCuadrillas.listar().pipe(
+                                tap((cuadrillas) => {
+                                    this.cuadrillas = cuadrillas;
+                                }),
+                                catchError(() => of([] as CuadrillaResumen[])),
+                            );
+
+                            const repuestos$ = this.servicioRepuestos.listar(true, true).pipe(
+                                tap((repuestos) => {
+                                    this.repuestos = repuestos;
+                                }),
+                                catchError(() => of([] as Repuesto[])),
+                            );
+
+                            return forkJoin({
+                                kpis: kpis$,
+                                ordenes: ordenes$,
+                                cuadrillas: cuadrillas$,
+                                repuestos: repuestos$,
+                            });
                         }),
                     );
                 }),
