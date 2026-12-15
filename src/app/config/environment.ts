@@ -8,13 +8,13 @@
 const currentOrigin =
   typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4200';
 
-// Por HTTPS en producción el frontend consume el AWS API Gateway (con JWT Authorizer),
-// que reenvía hacia el BFF en EC2. En HTTP local (`ng serve`, túnel SSH) llama directo al BFF (:8090).
+// Por HTTPS el proxy (Caddy) enruta /api/* al BFF en el mismo origen. Por HTTP
+// (`ng serve`, túnel SSH) se llama directo al BFF en el puerto 8090.
 const currentBffUrl =
   typeof window === 'undefined'
     ? 'http://localhost:8090'
     : window.location.protocol === 'https:'
-      ? 'https://dq0notjhsi.execute-api.us-east-1.amazonaws.com'
+      ? window.location.origin
       : `${window.location.protocol}//${window.location.hostname}:8090`;
 
 // Misma App Registration y tenant que validan los microservicios (AZURE_CLIENT_ID y
