@@ -58,6 +58,13 @@ export function msalInterceptorConfigFactory(): MsalInterceptorConfiguration {
     `${environment.bffUrl}/api/*`,
     environment.azure.protectedResourceScopes,
   );
+  // Los usuarios de Microsoft llaman al BFF a través de API Gateway (main.ts).
+  if (environment.apiGatewayUrl) {
+    protectedResourceMap.set(
+      `${environment.apiGatewayUrl}/api/*`,
+      environment.azure.protectedResourceScopes,
+    );
+  }
 
   return {
     interactionType: InteractionType.Redirect,

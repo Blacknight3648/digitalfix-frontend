@@ -17,6 +17,10 @@ const currentBffUrl =
       ? window.location.origin
       : `${window.location.protocol}//${window.location.hostname}:8090`;
 
+const API_GATEWAY_URL = 'https://dq0notjhsi.execute-api.us-east-1.amazonaws.com';
+const currentApiGatewayUrl: string | null =
+  typeof window !== 'undefined' && window.location.protocol === 'https:' ? API_GATEWAY_URL : null;
+
 // Misma App Registration y tenant que validan los microservicios (AZURE_CLIENT_ID y
 // AZURE_TENANT_ID del .env de ms-login / ms-user): el access token que pide el
 // frontend lleva aud = api://<clientId> y scp = access_as_user, que es lo que exige
@@ -38,6 +42,11 @@ export const environment = {
   // valida el token (firma, issuer, audience, vigencia, scope y rol) y enruta a
   // ms-login, ms-user o ms-workorders; ningún microservicio se llama directo.
   bffUrl: currentBffUrl,
+  // AWS API Gateway (terraform/api_gateway.tf) delante del BFF. Solo lo usan los
+  // usuarios de Microsoft Entra ID (ver LocalJwtAwareMsalInterceptor en main.ts);
+  // técnicos y clientes con JWT propio siguen por bffUrl. Solo en HTTPS: en
+  // desarrollo local (http) se llama directo al BFF.
+  apiGatewayUrl: currentApiGatewayUrl,
 };
 
 //Nota: pasar esto a variables de entorno en .env para mayor seguridad

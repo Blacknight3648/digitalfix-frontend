@@ -17,14 +17,23 @@ import { AuthService } from '@contexts/auth/auth.service';
 import { ClientJwtInterceptor } from '@contexts/auth/client-jwt.interceptor';
 import { SessionExpiredInterceptor } from '@contexts/auth/session-expired.interceptor';
 import { App } from './app/app';
+import { environment } from './app/config/environment';
 
 @Injectable()
 class LocalJwtAwareMsalInterceptor extends MsalInterceptor {
   private readonly localAuthService = inject(AuthService);
 
   override intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
+    // Técnicos y clientes (JWT propio HS256) siguen yendo al BFF por Caddy: el
+    // Authorizer JWT de API Gateway solo acepta tokens de Microsoft Entra ID.
     if (this.localAuthService.getClientToken()) {
       return next.handle(req);
+    }
+    // Usuarios de Microsoft: la llamada al BFF se enruta por AWS API Gateway.
+    const gateway = environment.apiGatewayUrl;
+    const bffApi = `${environment.bffUrl}/api/`;
+    if (gateway && req.url.startsWith(bffApi)) {
+      req = req.clone({ url: `${gateway}/api/${req.url.slice(bffApi.length)}` });
     }
     return super.intercept(req, next);
   }
